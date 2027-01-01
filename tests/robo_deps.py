@@ -1,5 +1,5 @@
 """Acquire test-only archives under .tools. Verify bytes before extracting classes."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from hashlib import sha256
 from pathlib import Path
 import subprocess
@@ -19,15 +19,25 @@ def fetch(line):
     tmp = dest.with_suffix(".part")
     path = dest
     if not dest.exists():
-        subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
-                        "-fsSL", "--max-time", "240", "--retry", "2",
-                        url, "-o", str(tmp)], check=True)
+        try:
+            # curl's per-attempt limit does not bound a server's Retry-After.
+            subprocess.run(["curl", "--proto", "=https", "--proto-redir", "=https",
+                            "-fsSL", "--connect-timeout", "15", "--max-time", "200",
+                            "--retry", "2", "--retry-max-time", "90",
+                            url, "-o", str(tmp)], check=True, timeout=240)
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+            tmp.unlink(missing_ok=True)
+            reason = ("timed out" if isinstance(error, subprocess.TimeoutExpired)
+                      else f"curl exit {error.returncode}")
+            raise RuntimeError(f"{dest.name}: download {reason}") from error
         path = tmp
     with path.open("rb") as f:
         result = sha256()
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             result.update(chunk)
     if result.hexdigest() != digest:
+        if path == tmp:
+            tmp.unlink(missing_ok=True)
         raise ValueError("Checksum mismatch for " + dest.name)
     if path == tmp:
         tmp.replace(dest)
@@ -38,8 +48,15 @@ def fetch(line):
 
 
 if __name__ == "__main__":
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        jars = set(pool.map(fetch, (tests / "robo.sha256").read_text().splitlines()))
+    # Limit load on shared dependency servers and cancel queued work on failure.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(fetch, line)
+                   for line in (tests / "robo.sha256").read_text().splitlines()]
+        try:
+            jars = {future.result() for future in as_completed(futures, timeout=600)}
+        finally:
+            for future in futures:
+                future.cancel()
     if jars != set(cache.glob("*.jar")):
         raise RuntimeError("Use a clean .tools/robo directory")
     print("Verified", len(jars), "test dependencies")

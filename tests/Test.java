@@ -1,0 +1,251 @@
+package paw;
+
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+import org.json.*;
+
+public class Test {
+  static int count;
+
+  static JSONObject j(Object... kv) {
+    JSONObject p = new JSONObject();
+    for (int i = 0; i < kv.length; i += 2) p.put((String) kv[i], kv[i + 1]);
+    return p;
+  }
+
+  static void check(boolean x) {
+    if (!x) throw new AssertionError("check " + (count + 1));
+    count++;
+  }
+
+  interface Work {
+    void run() throws Exception;
+  }
+
+  static void reject(Work w) throws Exception {
+    try {
+      w.run();
+    } catch (IllegalArgumentException e) {
+      count++;
+      return;
+    }
+    throw new AssertionError("unexpected acceptance at " + count);
+  }
+
+  static JSONObject add(String id, String kind, String account, String category, String amount) {
+    return j(
+        "id",
+        id,
+        "kind",
+        kind,
+        "account",
+        account,
+        "category",
+        category,
+        "amount",
+        amount,
+        "day",
+        "2026-01-31");
+  }
+
+  static JSONObject account(String id, String currency) {
+    return add(id, "account", "", currency, "100").put("note", id);
+  }
+
+  static JSONObject view(Ledger l) throws Exception {
+    return l.call("view", j("month", "2026-01", "currency", "SGD"));
+  }
+
+  static JSONObject undo(String id) {
+    return j("kind", "void", "link", id, "amount", "0", "confirm", true);
+  }
+
+  static void verify() throws Exception {
+    try (Local db = new Local(":memory:")) {
+      Ledger l = new Ledger(db);
+      check(Ledger.cents("0.10") + Ledger.cents("0.20") == 30);
+      for (String s : new String[] {"1.999", "NaN", "1e6", "00.00", "0.", "999999999999.99"})
+        reject(() -> Ledger.cents(s));
+      l.call("add", account("a", "SGD"));
+      l.call("add", account("b", "MYR"));
+      l.call("add", account("c", "SGD"));
+      JSONObject e =
+          add("e", "expense", "a", "餐饮", "10.03")
+              .put("note", "中文, \"abc\"\r\nline")
+              .put(
+                  "pic",
+                  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
+      l.call("add", e);
+      check(!l.call("add", e).getBoolean("added"));
+      reject(() -> l.call("add", add("e", "expense", "a", "餐饮", "10.04")));
+      reject(() -> l.call("add", add("n", "expense", "a", "餐饮", "-9")));
+      reject(() -> l.call("add", add("n", "expense", "missing", "餐饮", "9")));
+      l.call("add", add("i", "income", "a", "工资", "15"));
+      l.call("add", add("f", "refund", "a", "餐饮", "4.02").put("link", "e"));
+      reject(() -> l.call("add", add("x", "refund", "a", "餐饮", "6.02").put("link", "e")));
+      reject(() -> l.call("add", add("x", "refund", "c", "餐饮", "1").put("link", "e")));
+      reject(() -> l.call("add", undo("e")));
+      reject(
+          () ->
+              l.call(
+                  "add",
+                  add("no-rate", "transfer", "a", "转账", "10.01")
+                      .put("dest", "b")
+                      .put("received", "")));
+      check(l.get("no-rate") == null);
+      check(
+          l.make(add("equal", "transfer", "a", "转账", "10.01").put("dest", "c"), "local")[7].equals(
+              "1001"));
+      reject(() -> l.call("add", undo("i").put("confirm", "true")));
+      JSONObject transfer = add("t", "transfer", "a", "转账", "20").put("received", "61.20");
+      reject(() -> l.call("add", transfer.put("dest", "a")));
+      reject(() -> l.call("add", transfer.put("dest", "c")));
+      l.call("add", transfer.put("dest", "b"));
+      JSONObject out = view(l);
+      check(out.getLong("spent") == 601 && out.getLong("income") == 1500);
+      check(
+          out.getJSONObject("totals").getLong("SGD") == 18899
+              && out.getJSONObject("totals").getLong("MYR") == 16120);
+      l.call("add", undo("t"));
+      check(view(l).getJSONObject("totals").getLong("MYR") == 10000);
+      reject(() -> l.call("add", undo("t")));
+      l.call("add", add("rule", "rule", "a", "房租", "23"));
+      check(
+          l.call("view", j("month", "2026-02", "currency", "SGD"))
+              .getJSONArray("rules")
+              .getJSONObject(0)
+              .getString("due")
+              .equals("2026-02-28"));
+      l.call("add", add("rent", "expense", "a", "房租", "23").put("link", "rule"));
+      reject(() -> l.call("add", add("rent2", "expense", "a", "房租", "23").put("link", "rule")));
+      l.call("add", add("budget", "budget", "", "SGD", "300").put("confirm", true));
+      check(view(l).getLong("budget") == 30000);
+      String proposal =
+          l.call("propose", add("tmp", "income", "a", "补贴", "4")).getString("pending");
+      check(view(l).getLong("income") == 1500);
+      reject(() -> l.call("decide", j("id", proposal, "approve", true)));
+      l.call("decide", j("id", proposal, "approve", true, "confirm", true));
+      check(view(l).getLong("income") == 1900);
+      for (String f : List.of("csv", "json")) {
+        JSONObject backup = l.call("export", j("format", f));
+        String data = backup.getString("data");
+        try (Local second = new Local(":memory:")) {
+          Files.createDirectories(Path.of("build"));
+          Files.writeString(Path.of("build/test." + f), data);
+          Ledger dest = new Ledger(second);
+          reject(() -> dest.call("import", j("confirm", true, "data", data.replace("中文", "篡改"))));
+          JSONObject p = j("confirm", true, "data", data);
+          check(dest.call("preview", p).getInt("added") == 12);
+          check(view(dest).getJSONArray("accounts").length() == 0);
+          check(dest.call("import", p).getInt("added") == 12);
+          check(dest.call("import", p).getInt("added") == 0);
+          check(dest.call("export", j("format", f)).getString("data").equals(data));
+          check(dest.call("detail", j("id", "e")).getString("pic").equals(e.getString("pic")));
+        }
+      }
+      String template = Files.readString(Path.of("tests/template.csv"));
+      reject(() -> l.call("import", j("confirm", true, "data", template)));
+      reject(
+          () ->
+              l.call(
+                  "import",
+                  j("confirm", true, "template", true, "data", template.replace("12.50", "-1"))));
+      check(l.get("sample_cash") == null);
+      String snapshot = l.call("export", j("format", "json")).getString("data");
+      reject(
+          () ->
+              l.call(
+                  "import",
+                  j(
+                      "confirm",
+                      true,
+                      "template",
+                      true,
+                      "data",
+                      template + "late,expense,2026-01-02,sample_cash,,食品,-0.01,,invalid,\n")));
+      check(l.call("export", j("format", "json")).getString("data").equals(snapshot));
+      check(l.num("SELECT count(*) FROM balances WHERE id='sample_cash'") == 0);
+      check(l.get("sample_lunch") == null);
+      JSONObject args = j("confirm", true, "template", true, "data", template);
+      check(l.call("import", args).getInt("added") == 2);
+      check(l.call("import", args).getInt("added") == 0);
+      db.run("UPDATE capacity SET used=?", Integer.toString(Ledger.LIMIT));
+      reject(() -> l.call("add", add("beyond", "expense", "a", "food", "0.01")));
+      check(l.get("beyond") == null);
+    }
+    System.out.println("PASS " + count + " core checks");
+  }
+
+  static void time(String name, int n, Work op) throws Exception {
+    long[] t = new long[n];
+    for (int i = 0; i < n; i++) {
+      long start = System.nanoTime();
+      op.run();
+      t[i] = System.nanoTime() - start;
+    }
+    Arrays.sort(t);
+    System.out.printf(
+        Locale.ROOT,
+        "%s n=%d p50 %.3f ms p95 %.3f ms%n",
+        name,
+        n,
+        t[n / 2] / 1e6,
+        t[(int) Math.ceil(n * .95) - 1] / 1e6);
+  }
+
+  static void bench() throws Exception {
+    Path path = Files.createTempFile("meow-bench", ".db");
+    try (Local db = new Local(path.toString())) {
+      Ledger l = new Ledger(db);
+      l.call("add", account("a", "SGD"));
+      l.call("add", account("b", "MYR"));
+      time("empty view", 20, () -> view(l));
+      long start = System.nanoTime();
+      db.begin();
+      try {
+        for (int i = 0; i < 50000; i++) {
+          JSONObject p =
+              add("s" + i, "expense", "a", "food", "1.29")
+                  .put("day", LocalDate.of(2026, 1, 31).minusDays(i % 1095).toString());
+          l.insert(l.make(p, "local"), false);
+        }
+      } finally {
+        db.end(true);
+      }
+      System.out.printf(
+          Locale.ROOT,
+          "50000 writes, one transaction %.1f ms%n",
+          (System.nanoTime() - start) / 1e6);
+      check(view(l).getJSONObject("totals").getLong("SGD") == 10000 - 50000 * 129);
+      time(
+          "single committed write",
+          40,
+          () -> l.call("add", add(UUID.randomUUID().toString(), "expense", "a", "food", "1.29")));
+      time("one detail", 50, () -> l.call("detail", j("id", "s24999")));
+      time("paged 50 rows + monthly stats + all balances", 25, () -> view(l));
+      time(
+          "paged SQL only",
+          40,
+          () ->
+              l.list(
+                  "SELECT "
+                      + Ledger.lite
+                      + " FROM records r INDEXED BY dates WHERE "
+                      + Ledger.active
+                      + " AND "
+                      + Ledger.tx
+                      + " AND day BETWEEN ? AND ? ORDER BY day DESC,rowid DESC LIMIT 50",
+                  "2026-01-01",
+                  "2026-01-31"));
+      System.out.println("db bytes " + Files.size(path));
+    } finally {
+      Files.deleteIfExists(path);
+    }
+  }
+
+  public static void main(String[] args) throws Exception {
+    verify();
+    if (args.length > 0) bench();
+  }
+}

@@ -1,0 +1,614 @@
+*{box-sizing:border-box}
+body{
+ --bg:#f1f6f4;--paper:#fff;--ink:#112e29;--sub:#50645e;--a:#086756;--hero:#095546;--mint:#d2f18d;--line:#c6dbd2;--warn:#963b25;--soft:#def1e9;
+ color:var(--ink);background:var(--bg);margin:0;font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;
+}
+body[data-face="1"],body{font-family:system-ui,"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif}
+body.paint[data-journal="true"]{font-family:ui-rounded,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif}
+body[data-face="2"]{font-family:Georgia,"Noto Serif CJK SC","Songti SC","Source Han Serif SC","Noto Sans CJK SC",serif}
+body[data-face="3"]{font-family:ui-monospace,"SFMono-Regular","DejaVu Sans Mono",Consolas,"Noto Sans Mono CJK SC",monospace}
+body.dark{--bg:#0e1918;--paper:#192b28;--ink:#eef9f5;--sub:#aec5bd;--a:#93e0c6;--hero:#134e43;--soft:#25443c;--line:#395850;--warn:#ffb299}
+body.paint{--bg:#fff6e3;--paper:#fffdf5;--ink:#362a28;--sub:#70594f;--a:#994328;--soft:#f6e2be;--line:#d9bb8c;--warn:#952638}
+body.paint.dark{--bg:#16263b;--paper:#21354e;--ink:#fff1d8;--sub:#d8c9b1;--a:#ffd08b;--soft:#394966;--line:#536783;--warn:#ffb5b0}
+body.min{--bg:#fafafa;--paper:var(--bg);--ink:#161616;--sub:#545454;--a:var(--ink);--line:#c5c5c5;--soft:#eaeaea;--warn:var(--ink)}
+body.min.dark{--bg:#101010;--ink:#f6f6f6;--sub:#bdbdbd;--line:#4a4a4a;--soft:#292929}
+
+main,
+nav,
+dialog {
+  width: min(100%, 680px);
+  margin: auto;
+}
+main {
+  padding: 16px 18px 132px;
+}
+header,
+header b,
+.line,
+.row,
+nav,
+.flex,
+.metric,
+.period,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header,
+.line,
+.period,
+.row,
+.metric,
+nav {
+  justify-content: space-between;
+}
+header b {
+  font-size: 19px;
+  letter-spacing: 0.04em;
+}
+svg {
+  color: var(--a);
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  border: none;
+  outline-color: var(--a);
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  background: transparent;
+  border-radius: 13px;
+  padding: 8px 12px;
+}
+button,
+select {
+  cursor: pointer;
+}
+button:active {
+  transform: scale(0.97);
+}
+button:hover,
+.soft,
+input,
+select,
+.pill {
+  background: var(--bg);
+}
+header button,
+.period button,
+.period select {
+  background: var(--paper);
+  font-size: 18px;
+  min-width: 44px;
+}
+.period {
+  margin: 16px 0;
+}
+.period select {
+  font-size: 14px;
+  font-weight: 600;
+}
+.period input {
+  width: 145px;
+  font-size: 15px;
+  padding: 0;
+  font-weight: 600;
+}
+.hero {
+  background: var(--hero);
+  color: white;
+  padding: 20px 23px;
+  border-radius: 24px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.hero:before,
+.hero:after {
+  content: "";
+  position: absolute;
+  right: -62px;
+  top: -103px;
+  width: 228px;
+  height: 222px;
+  border-radius: 46%;
+  transform: rotate(33deg);
+  z-index: -1;
+  border: 1px solid #ffffff38;
+  box-shadow:
+    0 0 0 23px #ffffff0b,
+    0 0 0 46px #ffffff08;
+}
+.hero:after {
+  top: -147px;
+  right: -55px;
+  transform: rotate(55deg);
+}
+.min .hero:after,
+.min .hero:before {
+  display: none;
+}
+.hero strong {
+  font-size:39px;font-weight:600;line-height:1.55;
+  letter-spacing: -1px;
+  overflow-wrap: anywhere;
+}
+.hero small {
+  color: #ffffffcf;
+}
+.hero .line {
+  margin-top: 8px;
+  font-size: 13px;
+}
+.track {
+  height: 6px;
+  border-radius: 24px;
+  background: #ffffff36;
+  margin: 9px 0 1px;
+  overflow: hidden;
+}
+.track i {
+  display: block;
+  background: var(--mint);
+  height: 100%;
+  border-radius: 24px;
+}
+h2 {
+  margin: 22px 0 12px;
+  font-size: 19px;
+}
+h3 {
+  margin: 0;
+  font-size: 16px;
+}
+small,
+label {
+  color: var(--sub);
+  font-size: 13px;
+}
+small {
+  display: block;
+}
+.card {
+  padding: 6px 15px;
+  background: var(--paper);
+  border-radius: 20px;
+  margin-bottom: 12px;
+}
+.row,
+.metric {
+  width: 100%;
+  text-align: left;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.row:last-child,
+.metric:last-child {
+  border: none;
+}
+.grow {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.row b {
+  font-size: 16px;
+}
+.grow small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ico {
+  display: grid;
+  place-items: center;
+  background: #ffecd6;
+  color: #8b5323;
+  width: 40px;
+  height: 40px;
+  border-radius: 15px;
+}
+.ico svg {
+  width: 22px;
+  height: 22px;
+  color: inherit;
+}
+.t1 {
+  background: #ddeaff;
+  color: #3b60a1;
+}
+.t2 {
+  background: #eae1fb;
+  color: #68489d;
+}
+.t3 {
+  background: #d8f2df;
+  color: #216545;
+}
+.t4 {
+  background: #fbe0d8;
+  color: #963e2c;
+}
+.pos,
+.link {
+  color: var(--a);
+}
+.warn {
+  color: var(--warn);
+}
+nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--paper);
+  padding: 8px 9px max(9px, env(safe-area-inset-bottom));
+  box-shadow: 0 -5px 26px #16383309;
+  border-top: 1px solid var(--line);
+  gap: 0;
+}
+nav button {
+  display: grid;
+  justify-items: center;
+  font-size: 12px;
+  gap: 3px;
+  flex: 1;
+  color: var(--sub);
+  padding: 5px;
+}
+nav svg {
+  width: 23px;
+  height: 23px;
+  color: inherit;
+}
+nav .active {
+  font-weight: bold;
+  color: var(--a);
+}
+nav .add,
+.primary {
+  background: var(--a);
+  color: var(--paper);
+  font-weight: bold;
+}
+nav .add {
+  border-radius: 20px;
+  padding: 7px;
+  max-width: 74px;
+}
+.primary {
+  min-height: 48px;
+}
+dialog {
+  background: var(--paper);
+  color: inherit;
+  border: none;
+  border-radius: 24px 24px 0 0;
+  bottom: 0;
+  top: auto;
+  padding: 20px;
+  max-width: 100%;
+  max-height: 95dvh;
+}
+dialog::backdrop {
+  background: #0e181968;
+}
+dialog h2 {
+  margin: 0;
+}
+label {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  margin: 9px 0;
+}
+input,
+select {
+  width: 100%;
+  color: var(--ink);
+  font-size: 16px;
+  display: block;
+  margin-top: 4px;
+}
+.dark input,
+.dark select {
+  color-scheme: dark;
+}
+#amount {
+  font-size: 32px;
+  font-weight: 600;
+}
+.actions {
+  margin: 12px 0 3px;
+}
+.actions > * {
+  flex: 1;
+}
+.chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.chips button {
+  background: var(--bg);
+  padding: 6px 10px;
+  flex: 1;
+  white-space: nowrap;
+}
+.chips .selected {
+  background: var(--a);
+  color: var(--paper);
+}
+output {
+  position: fixed;
+  left: 50%;
+  bottom: 100px;
+  transform: translateX(-50%);
+  z-index: 10;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 10px 18px;
+  border-radius: 20px;
+  pointer-events: none;
+}
+#error {
+  color: var(--warn);
+  white-space: pre-wrap;
+}
+.day {
+  margin: 16px 2px 8px;
+}
+.empty {
+  text-align: center;
+  padding: 36px 0;
+  color: var(--sub);
+}
+.chart {
+  display: flex;
+  height: 138px;
+  gap: 4px;
+  align-items: end;
+  padding: 12px 0;
+}
+.chart i {
+  flex: 1;
+  background: var(--a);
+  border-radius: 8px 8px 0 0;
+}
+img {
+  max-width: 100%;
+  max-height: 240px;
+  display: block;
+  margin: auto;
+}
+p {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 720px) {
+  main {
+    padding-top: 30px;
+  }
+  nav {
+    bottom: 16px;
+    border-radius: 24px;
+  }
+  dialog {
+    margin: auto;
+    border-radius: 24px;
+    max-width: 480px;
+  }
+  .hero {
+    padding: 26px;
+  }
+  .row {
+    padding: 15px 0;
+  }
+}
+.chips button[data-a^="cat:"] {
+  flex: 1 0 21%;
+  padding: 6px 4px;
+}
+.attach {
+  padding: 10px 0;
+  color: var(--a);
+  cursor: pointer;
+  position: relative;
+}
+.attach input {
+  opacity: 0;
+  inset: 0;
+  position: absolute;
+  margin: 0;
+  cursor: pointer;
+}
+button,select,input,.attach{min-height:48px}
+button{touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible,.attach:focus-within{outline:2px solid var(--a);outline-offset:2px}
+header button,.period button{min-width:48px}
+.period input,.period select{margin:0}
+.period input{flex:1;text-align:center}
+.period{margin:10px 0 16px;gap:5px}
+.period select{min-width:73px;padding:5px}
+.balance{display:flex;align-items:center;justify-content:space-between;min-width:0}
+.balance>div{min-width:0;overflow-wrap:anywhere}
+.balance strong{display:block}
+.hero:before{box-shadow:0 0 0 14px #ffffff0b,0 0 0 28px #ffffff08,0 0 0 42px #ffffff09}
+.hero small{color:#fff}
+.hero .line,.metric,.row>b,.sample{overflow-wrap:anywhere}
+.row>b{max-width:50%}
+.ico{flex-shrink:0}
+nav .active{background:var(--soft)}
+nav button{min-width:48px}
+.chips .selected{font-weight:700}
+button.soft:not(.selected){color:var(--a);font-weight:600}
+.chips .selected,nav .add,.primary{color:var(--paper)}
+.actions .soft{background:var(--soft)}
+dialog .line:first-child{min-height:48px}
+dialog .line:first-child button{min-width:48px;font-size:24px;line-height:1}
+dialog h2{font-size:20px}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:1}
+.sample{display:grid;gap:5px;padding:9px 0;font-size:17px}
+.faces button:last-child{flex-basis:100%}
+.faces button,.themes button{background:var(--paper)}
+.faces button.selected,.themes button.selected{background:var(--a)}
+.empty b{font-size:21px;color:var(--ink)}
+.chart .negative{background:transparent!important;border:2px solid var(--sub)}
+input::placeholder{color:var(--sub);opacity:1}
+dialog input,dialog select{box-shadow:inset 0 0 0 1px var(--sub)}
+.actions{position:sticky;bottom:0;background:var(--paper);padding:5px 0}
+#sheet>.chips button[data-a^="kind:"]{font-weight:600}
+dialog{padding:14px 17px 10px}
+dialog label{margin:6px 0}
+.actions>*{white-space:nowrap;padding:8px}
+.story{display:block;flex:none;width:90px;height:auto}
+.paint header b{font-size:25px;letter-spacing:.1em}
+.paint header b svg,.min header b svg{display:none}
+.paint .hero,.min .hero{background:none;color:var(--ink);padding:6px 0;border-radius:0}
+.paint .hero:before,.paint .hero:after{display:none}
+.paint .hero small,.min .hero small{color:var(--sub)}
+.paint .hero .story{width:45%;max-width:208px}
+.paint .hero strong{font-weight:700;font-size:clamp(32px,10vw,47px);line-height:1.36}
+.paint .hero .track,.min .hero .track{background:var(--soft)}
+.paint .hero .track i,.min .hero .track i{background:var(--a)}
+.paint header button,.paint .period button,.paint .period select,.min header button,.min .period button,.min .period select{color:var(--ink);background:transparent}
+.paint .period{margin:0;border-bottom:1px dashed var(--line)}
+.paint .day{color:var(--a);font-weight:700;letter-spacing:.07em}
+.paint .card{border-radius:8px;border-bottom:2px solid var(--line)}
+.paint .row:not(:last-child),.paint .metric:not(:last-child){border-bottom-style:dashed}
+.paint .ico{border-radius:50%;background:var(--soft);color:var(--a)}
+.paint .empty .story{width:155px;margin:0 auto 16px}
+.paint button:not(.row),.paint nav .add{border-radius:40px}
+.paint nav{background:var(--bg);box-shadow:none;border-top:1px dashed var(--line)}
+.paint nav .active{background:var(--soft)}
+.paint dialog{background:var(--bg);border-radius:15px 15px 0 0}
+.paint dialog .actions{background:var(--bg)}
+.paint dialog input,.paint dialog select{background:var(--paper);border-radius:7px}
+.paint dialog .chips button:not(.selected){background:var(--soft)}
+.paint dialog h2{font-size:24px}
+.paint dialog .story{width:78px}
+.paint .heading h2{margin:0;font-size:23px}
+.paint .heading {min-height:64px}
+.paint h2{letter-spacing:.045em}
+.paint #amount{font-weight:bold}
+.min *{border-radius:0!important;box-shadow:none}
+.min .period{margin:0;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink)}
+.min header b{letter-spacing:.18em}
+.min .hero{padding:18px 0;border-bottom:1px solid var(--ink)}
+.min .balance>div{width:100%;display:grid;gap:2px;text-align:right}
+.min .balance small{text-align:left}
+.min .hero strong{font-size:clamp(36px,11vw,52px);line-height:1.3;font-weight:500}
+.min .ico,.min nav svg{display:none}
+.min .card{padding:0;border-top:1px solid var(--line)}
+.min .day{margin:6px 0;letter-spacing:.08em}
+.min .sample{border-bottom:1px solid var(--line)}
+.min nav{border-top:2px solid var(--ink)}
+.min nav button{font-size:14px}
+.min nav .active{background:transparent;text-decoration:underline 2px;text-underline-offset:6px}
+.min .row{gap:6px;padding:10px 0}
+.min .row b{font-weight:500}
+.min .warn{text-decoration:underline}
+.min dialog{border-top:4px solid var(--ink)}
+.min input:not(#month):not(#photo),.min dialog select,.min .chips button:not(.selected){border:1px solid var(--sub)}
+.min #amount{text-align:right;font-weight:400;letter-spacing:.04em}
+.min dialog h2{font-size:21px;letter-spacing:.12em}
+.min .empty{text-align:left}
+.min .track{height:3px}
+@media(max-width:370px){
+ main{padding:9px 12px 98px}
+ dialog{padding:9px 12px}
+ .chips button{padding:5px}
+ .period input{font-size:14px}
+ .hero{padding:18px 15px}
+ .hero strong{font-size:34px}
+ .paint .hero .story{width:42%}
+ .card{padding-inline:9px}
+ .row{gap:6px}
+ .ico{width:34px;height:34px}
+ .faces button{padding-inline:4px}
+ .flex{gap:6px}
+ .flex input{padding:7px 4px;font-size:14px}
+ .flex label:first-child{flex:1.3}
+}
+@media(min-width:720px){.paint dialog{border-radius:16px}.min dialog{border:1px solid var(--ink);border-top-width:4px}}
+
+.hero strong,.hero .line,.balance>div>div,button.row>b,.metric b,input[inputmode=decimal],.sample span,.money{font-family:"SFMono-Regular","DejaVu Sans Mono",Consolas,"Noto Sans Mono CJK SC",monospace;font-variant-numeric:tabular-nums lining-nums;letter-spacing:0}
+button.row>b{white-space:nowrap;max-width:none}
+.metric b{text-align:right}
+.hero strong{font-size:clamp(31px,9vw,40px);letter-spacing:-.045em}
+.paint .hero strong{font-size:clamp(31px,9vw,42px)}
+.hero .balance>div>div{font-size:14px}
+.hero .balance>div>div,.hero .line{overflow-wrap:anywhere}
+.paint .hero .balance:has(.extended) .story{display:none}
+.hero .balance strong.lengthy{font-size:clamp(23px,6vw,32px);overflow-wrap:anywhere}
+.min .period button{background:transparent}
+.min .primary:focus-visible,.primary:focus-visible{outline-offset:1px}
+@media(max-width:370px){button.row>b{font-size:14px}.hero .balance>div>div{font-size:13px}.paint .hero .story{width:40%}.metric{flex-wrap:wrap}.metric b{max-width:100%}.period input{flex-basis:102px;min-width:0}}
+@media(max-height:480px){dialog{max-height:100dvh}.actions{margin:0;bottom:-10px;box-shadow:0 -2px 0 var(--line)}}
+
+
+.hero .balance strong.extended{font-size:clamp(18px,5vw,26px)}
+
+/* Typesetting. The nested title face is only eligible in the default journal. */
+@font-face {
+  font-family:"Pocket Journal Titles";
+  src:url("/journal.ttf?v=023") format("truetype");
+  font-style:normal;
+  font-weight:400;
+  font-display:swap;
+}
+body{line-height:1.48}
+header b{font-size:24px;letter-spacing:.025em;font-weight:700;line-height:1.26}
+header b svg{flex:none}
+h2{letter-spacing:.015em;line-height:1.3}
+.grow strong{font-weight:600;line-height:1.36;font-size:16px}
+.grow small{font-size:13px;line-height:1.5;margin-top:2px}
+.day,.hero small,label{font-size:13px;line-height:1.48;letter-spacing:.018em}
+button,select{font-weight:500}
+input,select,.chips button{line-height:1.35}
+input,select{letter-spacing:normal}
+nav button{font-size:13px;line-height:1.26}
+.day,.period,.hero small{font-variant-numeric:tabular-nums lining-nums}
+.period input{font-weight:600}
+button.row>b{font-size:17px;font-weight:600}
+.hero strong,.paint .hero strong,.min .hero strong{letter-spacing:0;line-height:1.36}
+.hero strong{font-size:clamp(32px,10.6vw,44px)}
+dialog h2{font-size:21px}
+dialog #amount,.paint #amount,.min #amount{font-size:31px;letter-spacing:0;line-height:1.24;font-weight:700}
+.chips .selected,.primary{font-weight:700}
+.paint header b{font-size:31px;line-height:1.28;letter-spacing:.08em}
+.paint h2,.paint .heading h2,.paint .empty b{font-size:23px;line-height:1.3;letter-spacing:.045em}
+.paint[data-journal="true"] :is(header b,h2:not(.system-title),.empty b){
+  font-family:"Pocket Journal Titles",ui-rounded,"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;
+  font-weight:400;font-synthesis:none
+}
+.paint .hero strong,.paint button.row>b{font-weight:400}
+.paint .hero strong{font-size:clamp(30px,9.6vw,42px)}
+.paint .grow strong,.paint .sample b{font-size:17px;letter-spacing:.018em;font-weight:500}
+.paint .day{letter-spacing:.035em;font-weight:500}
+.paint .grow small,.paint label{font-size:14px;line-height:1.45}
+.paint input:not([inputmode]),.paint select{line-height:1.35;letter-spacing:.015em}
+.paint .chips button,.paint .actions button{letter-spacing:.025em}
+.paint #sheet>.chips button[data-a^=kind]:not(.selected){font-weight:500}
+.min header b{font-size:20px;letter-spacing:.24em;line-height:1.28}
+.min h2,.min .heading h2{font-size:17px;letter-spacing:.12em;line-height:1.36;font-weight:700}
+.min .day,.min label,.min .hero small{font-size:13px;letter-spacing:.07em;font-weight:500}
+.min .grow strong,.min .sample b{font-weight:400;letter-spacing:0}
+.min .hero strong{font-size:clamp(34px,11vw,48px);font-weight:600;line-height:1.22}
+.min button.row>b{font-weight:700}
+.min .period button,.min .period select,.min .period input{font-weight:600}
+.min .chips button,.min nav button{letter-spacing:.045em}
+.min #amount{font-size:33px}
+@media(max-width:370px){
+ button.row>b{font-size:15px}
+ .paint .grow small{font-size:13px}
+ .paint h2,.paint .heading h2{font-size:22px}
+ .paint .chips button,.min .chips button{letter-spacing:0}
+ .paint .flex label,.min .flex label{letter-spacing:normal}
+}

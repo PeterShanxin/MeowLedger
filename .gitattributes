@@ -1,0 +1,13 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.ttf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.jar binary
+*.apk binary
+*.zip binary
+LICENSE -text
+android/assets/OFL.txt -text -whitespace
+android/PocketArt.java linguist-generated=true whitespace=-blank-at-eof
+tests/PocketArt.template whitespace=-blank-at-eof

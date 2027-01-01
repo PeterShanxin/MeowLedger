@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.meow.pocket.preview.qa">
+<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+<instrumentation android:name="paw.Probe" android:targetPackage="org.meow.pocket.preview" />
+<application android:allowBackup="false">
+<provider android:name="paw.Photo" android:authorities="org.meow.fixture.photo" android:exported="true" android:readPermission="" />
+</application></manifest>

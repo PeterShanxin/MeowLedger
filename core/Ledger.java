@@ -1,0 +1,617 @@
+package paw;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.*;
+import java.util.*;
+import org.json.*;
+
+public final class Ledger {
+  public interface Store {
+    void run(String sql, String... args) throws Exception;
+
+    List<String[]> query(String sql, String... args) throws Exception;
+
+    void begin() throws Exception;
+
+    void end(boolean commit) throws Exception;
+  }
+
+  final Store db;
+  static final String F =
+      "id,kind,day,account,dest,category,amount,received,note,link,pic,stamp,origin";
+  static final String[] fields = F.split(",");
+  static final String lite = F.replace(",pic,", ",length(pic),");
+  private static String liveRow(String alias) {
+    return " " + alias + ".kind!='void' AND NOT EXISTS(SELECT 1 FROM records v WHERE v.kind='void' AND v.link=" + alias + ".id) ";
+  }
+  static final String active = liveRow("r");
+  static final String tx = " kind IN ('expense','income','transfer','refund') ";
+
+  public Ledger(Store db) throws Exception {
+    this(db, true);
+  }
+
+  Ledger(Store db, boolean initialize) throws Exception {
+    this.db = db;
+    if (!initialize) return;
+    db.run(
+        "CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,kind TEXT,day TEXT,account"
+            + " TEXT,dest TEXT,category TEXT,amount INTEGER,received INTEGER,note TEXT,link"
+            + " TEXT,pic TEXT,stamp TEXT,origin TEXT)");
+    db.run("CREATE INDEX IF NOT EXISTS dates ON records(day)");
+    db.run("CREATE INDEX IF NOT EXISTS links ON records(link,kind)");
+    db.run("CREATE INDEX IF NOT EXISTS kinds ON records(kind,account)");
+    db.run("CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY,body TEXT)");
+    // Rebuildable projection. Updates and reversals share the journal transaction.
+    db.begin();
+    boolean ok = false;
+    try {
+      if (num("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='balances'") == 0) {
+        db.run("CREATE TABLE balances(id TEXT PRIMARY KEY,value INTEGER NOT NULL)");
+        for (String[] r : db.query("SELECT " + lite + " FROM records ORDER BY rowid")) project(r);
+      }
+      if (num("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='capacity'") == 0) {
+        db.run("CREATE TABLE capacity(used INTEGER)");
+        db.run("INSERT INTO capacity VALUES(512)");
+        for (String[] r : db.query("SELECT " + F + " FROM records ORDER BY rowid")) reserve(r);
+      }
+      ok = true;
+    } finally {
+      db.end(ok);
+    }
+  }
+
+  // Leave room for reversing entries even near the preview's portable backup limit.
+  void reserve(String[] r) throws Exception {
+    String json = obj(r).toString();
+    long size =
+        1L
+            + Math.max(
+                json.getBytes(StandardCharsets.UTF_8).length,
+                csv(r).getBytes(StandardCharsets.UTF_8).length);
+    long total = Math.addExact(num("SELECT used FROM capacity"), size);
+    check(total <= LIMIT - (r[1].equals("void") ? 0 : 512 * 1024), "已达预览版容量上限，请导出备份。此笔未保存。");
+    db.run("UPDATE capacity SET used=?", "" + total);
+  }
+
+  void delta(String id, long amount) throws Exception {
+    long value = Math.addExact(num("SELECT value FROM balances WHERE id=?", id), amount);
+    db.run("UPDATE balances SET value=? WHERE id=?", "" + value, id);
+  }
+
+  void project(String[] entry) throws Exception {
+    boolean reverse = entry[1].equals("void");
+    String[] r = reverse ? get(entry[9]) : entry;
+    String k = r[1];
+    long sign = reverse ? -1 : 1;
+    if (k.equals("account")) db.run("INSERT INTO balances VALUES(?,?)", r[0], r[6]);
+    if (!isTxn(k)) return;
+    delta(r[3], sign * (k.equals("expense") || k.equals("transfer") ? -1 : 1) * minor(r[6]));
+    if (k.equals("transfer")) delta(r[4], sign * minor(r[7]));
+  }
+
+  static void check(boolean ok, String msg) {
+    if (!ok) throw new IllegalArgumentException(msg);
+  }
+
+  static String req(JSONObject p, String k) throws Exception {
+    Object o = p.get(k);
+    check(o instanceof String, "字段应为字符串 " + k);
+    return (String) o;
+  }
+
+  public static long cents(String s) {
+    check(s.matches("-?(0|[1-9][0-9]{0,10})([.][0-9]{1,2})?"), "请输入金额，最多两位小数");
+    return new BigDecimal(s).movePointRight(2).longValueExact();
+  }
+
+  public static String money(long n) {
+    return BigDecimal.valueOf(n, 2).toPlainString();
+  }
+
+  static JSONObject obj(String[] row) throws Exception {
+    JSONObject p = new JSONObject();
+    for (int i = 0; i < fields.length; i++) p.put(fields[i], row[i]);
+    return p;
+  }
+
+  static String[] row(JSONObject p) throws Exception {
+    String[] r = new String[fields.length];
+    for (int i = 0; i < r.length; i++) r[i] = req(p, fields[i]);
+    return r;
+  }
+
+  String[] get(String id) throws Exception {
+    List<String[]> a = db.query("SELECT " + F + " FROM records WHERE id=?", id);
+    return a.isEmpty() ? null : a.get(0);
+  }
+
+  String[] ref(String id) throws Exception {
+    String[] r = get(id);
+    check(
+        r != null && db.query("SELECT 1 FROM records WHERE kind='void' AND link=?", id).isEmpty(),
+        "关联记录无效");
+    return r;
+  }
+
+  String currency(String account) throws Exception {
+    String[] a = ref(account);
+    check(a[1].equals("account"), "账户无效");
+    return a[5];
+  }
+
+  long num(String sql, String... params) throws Exception {
+    List<String[]> a = db.query(sql, params);
+    return a.isEmpty() || a.get(0)[0] == null ? 0 : Long.parseLong(a.get(0)[0]);
+  }
+
+  static boolean isTxn(String k) {
+    return Arrays.asList("expense", "income", "refund", "transfer").contains(k);
+  }
+
+  static long minor(String n) {
+    long v = Long.parseLong(n);
+    check(v >= -9999999999999L && v <= 9999999999999L && n.equals("" + v), "金额超出范围或非整数");
+    return v;
+  }
+
+  static boolean code(String c) {
+    return c.matches("SGD|MYR|CNY|USD|EUR|GBP|HKD|AUD|CAD|NZD|THB");
+  }
+
+  void validate(String[] r) throws Exception {
+    String id = r[0],
+        k = r[1],
+        d = r[2],
+        a = r[3],
+        b = r[4],
+        c = r[5],
+        n = r[8],
+        l = r[9],
+        pic = r[10];
+    long v = minor(r[6]), w = minor(r[7]);
+    check(id.matches("[a-zA-Z0-9_-]{1,80}") && r[12].matches("local|agent|template"), "ID 或来源无效");
+    check(LocalDate.parse(d).toString().equals(d) && d.length() == 10, "日期无效");
+    Instant.parse(r[11]);
+    check(
+        n.length() <= 300 && c.length() <= 24 && !n.contains("\0") && !c.contains("\0"), "文字过长或无效");
+    if (!pic.isEmpty()) {
+      check(
+          isTxn(k)
+              && pic.length() <= 700000
+              && (pic.startsWith("data:image/jpeg;base64,")
+                  || pic.startsWith("data:image/png;base64,")),
+          "只支持 500 KB 以内的 JPG、PNG");
+      byte[] data = Base64.getDecoder().decode(pic.substring(pic.indexOf(',') + 1));
+      check(
+          data.length > 8
+              && data.length <= 512000
+              && (pic.contains("jpeg")
+                  ? data[0] == -1 && data[1] == -40
+                  : data[0] == -119 && data[1] == 80 && data[2] == 78 && data[3] == 71),
+          "图片格式错误");
+    }
+    if (!k.equals("transfer")) check(b.isEmpty() && w == 0, "非转账不能指定收款");
+    if (k.equals("void")) {
+      String[] t = ref(l);
+      check((isTxn(t[1]) || t[1].equals("rule")) && a.isEmpty() && c.isEmpty() && v == 0, "无法撤销");
+      if (t[1].equals("expense"))
+        check(
+            num(
+                    "SELECT count(*) FROM records r WHERE "
+                        + active
+                        + " AND kind='refund' AND link=?",
+                    l)
+                == 0,
+            "请先撤销关联退款");
+      return;
+    }
+    if (!k.equals("refund") && !k.equals("expense")) check(l.isEmpty(), "关联类型不匹配");
+    if (k.equals("account")) {
+      check(code(c) && !n.trim().isEmpty() && n.length() <= 30 && a.isEmpty(), "请填写账户名称和支持的币种");
+      check(
+          num("SELECT count(*) FROM records WHERE kind='account' AND category=? AND note=?", c, n)
+              == 0,
+          "账户名重复");
+      return;
+    }
+    check(v > 0, "金额必须大于零");
+    if (k.equals("budget")) {
+      check(code(c) && a.isEmpty(), "预算币种无效");
+      return;
+    }
+    String cur = currency(a);
+    check(isTxn(k) || k.equals("rule"), "类型无效");
+    check(!c.trim().isEmpty(), "请填写分类");
+    if (k.equals("transfer")) {
+      check(!a.equals(b) && w > 0 && (!currency(b).equals(cur) || v == w), "检查转入账户和金额，同币种须相等");
+    }
+    if (k.equals("refund")) {
+      String[] t = ref(l);
+      check(
+          t[1].equals("expense") && t[3].equals(a) && t[5].equals(c) && d.compareTo(t[2]) >= 0,
+          "退款需关联原支出，且日期不能早于原单");
+      long used =
+          num(
+              "SELECT sum(amount) FROM records r WHERE " + active + " AND kind='refund' AND link=?",
+              l);
+      check(used + v <= minor(t[6]), "退款超过剩余可退金额");
+    }
+    if (k.equals("expense") && !l.isEmpty()) {
+      String[] t = ref(l);
+      check(
+          t[1].equals("rule")
+              && a.equals(t[3])
+              && c.equals(t[5])
+              && v == minor(t[6])
+              && d.compareTo(t[2]) >= 0,
+          "周期账单不匹配");
+      check(
+          num(
+                  "SELECT count(*) FROM records r WHERE "
+                      + active
+                      + " AND kind='expense' AND link=? AND substr(day,1,7)=?",
+                  l,
+                  d.substring(0, 7))
+              == 0,
+          "本月已记");
+    }
+  }
+
+  String[] make(JSONObject p, String origin) throws Exception {
+    String k = req(p, "kind"), id = p.optString("id", UUID.randomUUID().toString());
+    String received = p.has("received") ? req(p, "received") : "";
+    if (received.isEmpty()) {
+      if (k.equals("transfer")) {
+        check(!p.optString("dest", "").isEmpty(), "请选择转入账户");
+        check(currency(req(p, "account")).equals(currency(req(p, "dest"))), "请填写跨币转账的实际到账金额");
+        received = req(p, "amount");
+      } else received = "0";
+    }
+    return new String[] {
+      id,
+      k,
+      p.optString("day", LocalDate.now().toString()),
+      p.optString("account", ""),
+      p.optString("dest", ""),
+      p.optString("category", ""),
+      "" + cents(req(p, "amount")),
+      "" + cents(received),
+      p.optString("note", "").trim(),
+      p.optString("link", ""),
+      p.optString("pic", ""),
+      Instant.now().toString(),
+      origin
+    };
+  }
+
+  boolean insert(String[] r, boolean retry) throws Exception {
+    String[] old = get(r[0]);
+    if (old != null) {
+      if (retry) r[11] = old[11];
+      check(Arrays.equals(old, r), "同一 ID 的内容冲突 " + r[0]);
+      return false;
+    }
+    validate(r);
+    reserve(r);
+    project(r);
+    db.run("INSERT INTO records(" + F + ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", r);
+    return true;
+  }
+
+  JSONArray list(String sql, String... args) throws Exception {
+    JSONArray a = new JSONArray();
+    for (String[] r : db.query(sql, args)) a.put(obj(r));
+    return a;
+  }
+
+  JSONObject view(JSONObject p) throws Exception {
+    YearMonth m = YearMonth.parse(req(p, "month"));
+    String cur = req(p, "currency"),
+        first = m.atDay(1).toString(),
+        last = m.atEndOfMonth().toString();
+    check(code(cur), "币种无效");
+    JSONObject out = new JSONObject(), totals = new JSONObject();
+    // Fetch each projection with its parent, without an extra cursor per account or rule.
+    JSONArray accounts = new JSONArray();
+    String live = " FROM records r INDEXED BY dates WHERE " + active + " AND " + tx;
+    for (String[] row : db.query(
+        "SELECT " + lite + ",coalesce((SELECT value FROM balances b WHERE b.id=r.id),0)"
+            + " FROM records r WHERE kind='account' ORDER BY rowid")) {
+      JSONObject a = obj(row);
+      accounts.put(a);
+      String c = a.getString("category");
+      long balance = Long.parseLong(row[fields.length]);
+      a.put("balance", "" + balance);
+      totals.put(c, "" + Math.addExact(Long.parseLong(totals.optString(c, "0")), balance));
+    }
+    out.put("accounts", accounts).put("totals", totals);
+    String month =
+        live
+            + " AND day BETWEEN ? AND ? AND account IN (SELECT id FROM records WHERE kind='account'"
+            + " AND category=?)";
+    long income = 0, spent = 0;
+    JSONObject cats = new JSONObject(), days = new JSONObject();
+    for (String[] r :
+        db.query(
+            "SELECT kind,day,category,sum(amount)"
+                + month
+                + " AND kind!='transfer' GROUP BY kind,day,category",
+            first,
+            last,
+            cur)) {
+      long v = Long.parseLong(r[3]);
+      if (r[0].equals("income")) income = Math.addExact(income, v);
+      else {
+        if (r[0].equals("refund")) v = -v;
+        spent = Math.addExact(spent, v);
+        for (int i = 1; i < 3; i++) {
+          JSONObject o = i == 1 ? days : cats;
+          o.put(r[i], "" + Math.addExact(Long.parseLong(o.optString(r[i], "0")), v));
+        }
+      }
+    }
+    out.put("income", "" + income)
+        .put("spent", "" + spent)
+        .put("categories", cats)
+        .put("days", days)
+        .put(
+            "budget",
+            ""
+                + num(
+                    "SELECT amount FROM records WHERE kind='budget' AND category=? AND day BETWEEN"
+                        + " ? AND ? ORDER BY rowid DESC LIMIT 1",
+                    cur,
+                    first,
+                    last));
+    String q = p.optString("q", ""),
+        filter = p.optString("kind", ""),
+        acc = p.optString("account", "");
+    int offset = p.optInt("offset", 0);
+    check(offset >= 0, "分页无效");
+    // Keep user values bound. The common unfiltered page needs no text folding.
+    List<String> args = new ArrayList<>(Arrays.asList(first, last, cur));
+    String search = "";
+    if (!q.isEmpty()) {
+      search += " AND (instr(lower(note),lower(?)) OR instr(lower(category),lower(?)))";
+      args.add(q);
+      args.add(q);
+    }
+    if (!filter.isEmpty()) {
+      search += " AND kind=?";
+      args.add(filter);
+    }
+    if (!acc.isEmpty()) {
+      search += " AND (account=? OR dest=?)";
+      args.add(acc);
+      args.add(acc);
+    }
+    args.add("" + offset);
+    JSONArray rows = list(
+        "SELECT " + lite + month + search + " ORDER BY day DESC,rowid DESC LIMIT 50 OFFSET ?",
+        args.toArray(new String[0]));
+    out.put("rows", rows);
+    JSONArray rules = new JSONArray();
+    String paid = "EXISTS(SELECT 1 FROM records e WHERE e.link=r.id AND e.kind='expense'"
+        + " AND e.day BETWEEN ? AND ? AND " + liveRow("e") + ")";
+    for (String[] row : db.query(
+        "SELECT " + lite + "," + paid + " FROM records r WHERE " + active
+            + " AND kind='rule' AND day<=? AND account IN (SELECT id FROM records WHERE"
+            + " kind='account' AND category=?) ORDER BY rowid", first, last, last, cur)) {
+      JSONObject r = obj(row);
+      rules.put(r);
+      r.put("due", m.atDay(Math.min(m.lengthOfMonth(),
+          LocalDate.parse(r.getString("day")).getDayOfMonth())).toString());
+      r.put("paid", "1".equals(row[fields.length]));
+    }
+    return out.put("rules", rules);
+  }
+
+  static String csv(String[] values) {
+    StringBuilder line = new StringBuilder();
+    for (String s : values) {
+      if (line.length() > 0) line.append(',');
+      line.append('"').append(s.replace("\"", "\"\"")).append('"');
+    }
+    return line.append('\n').toString();
+  }
+
+  static List<String[]> parse(String input) {
+    List<String[]> rows = new ArrayList<>();
+    ArrayList<String> a = new ArrayList<>();
+    StringBuilder cell = new StringBuilder();
+    boolean quoted = false, closed = false;
+    if (!input.endsWith("\n")) input += "\n";
+    for (int i = 0; i < input.length(); i++) {
+      char c = input.charAt(i);
+      if (quoted) {
+        if (c == '"') {
+          if (i + 1 < input.length() && input.charAt(i + 1) == '"') {
+            cell.append('"');
+            i++;
+          } else {
+            quoted = false;
+            closed = true;
+          }
+        } else cell.append(c);
+      } else if (c == ',' || c == '\n' || c == '\r') {
+        a.add(cell.toString());
+        cell.setLength(0);
+        closed = false;
+        if (c != ',') {
+          rows.add(a.toArray(new String[0]));
+          a.clear();
+          if (c == '\r' && i + 1 < input.length() && input.charAt(i + 1) == '\n') i++;
+        }
+      } else if (c == '"' && cell.length() == 0 && !closed) quoted = true;
+      else {
+        check(!closed && c != '"', "CSV 引号错误");
+        cell.append(c);
+      }
+    }
+    check(!quoted, "CSV 缺少结束引号");
+    return rows;
+  }
+
+  static String digest(List<String[]> items) throws Exception {
+    MessageDigest md = MessageDigest.getInstance("SHA-256");
+    for (String[] r : items) md.update(csv(r).getBytes(StandardCharsets.UTF_8));
+    StringBuilder hex = new StringBuilder();
+    for (byte b : md.digest()) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
+    return hex.toString();
+  }
+
+  static final String template = "id,kind,day,account,dest,category,amount,received,note,link";
+
+  JSONObject backup(String format) throws Exception {
+    check(format.equals("csv") || format.equals("json"), "未知格式");
+    List<String[]> items = db.query("SELECT " + F + " FROM records ORDER BY rowid");
+    String hash = digest(items), data;
+    if (format.equals("json")) {
+      StringBuilder b =
+          new StringBuilder("{\"format\":\"paw/1\",\"sha256\":\"" + hash + "\",\"records\":[");
+      boolean first = true;
+      for (String[] r : items) {
+        if (!first) b.append(',');
+        first = false;
+        b.append(obj(r).toString());
+      }
+      data = b.append("]}").toString();
+    } else {
+      StringBuilder b = new StringBuilder(F + "\n");
+      for (String[] r : items) b.append(csv(r));
+      data = b.append("paw/1,").append(hash).append('\n').toString();
+    }
+    check(data.getBytes(StandardCharsets.UTF_8).length <= LIMIT, "备份超过 24 MiB，请勿清除原账本");
+    return new JSONObject().put("data", data).put("sha256", hash);
+  }
+
+  public static final int LIMIT = 24 * 1024 * 1024;
+
+  JSONObject restore(String data, boolean allowTemplate) throws Exception {
+    check(data.getBytes(StandardCharsets.UTF_8).length <= LIMIT, "文件超过 24 MiB");
+    if (data.startsWith("\ufeff")) data = data.substring(1);
+    List<String[]> items = new ArrayList<>();
+    String expected;
+    if (data.trim().startsWith("{")) {
+      JSONObject p = new JSONObject(data);
+      check(req(p, "format").equals("paw/1") && p.length() == 3, "未知版本");
+      expected = req(p, "sha256");
+      JSONArray a = p.getJSONArray("records");
+      for (int i = 0; i < a.length(); i++) {
+        JSONObject x = a.getJSONObject(i);
+        check(x.length() == fields.length, "字段数量错误");
+        items.add(row(x));
+      }
+    } else {
+      items = parse(data);
+      String h = String.join(",", items.remove(0));
+      if (h.equals(template) && allowTemplate) {
+        for (int i = 0; i < items.size(); i++) {
+          String[] r = items.get(i);
+          check(r.length == 10, "模板列数错误");
+          String[] t = Arrays.copyOf(r, 13);
+          t[6] = "" + cents(r[6]);
+          t[7] = "" + cents(r[7].isEmpty() ? "0" : r[7]);
+          t[10] = "";
+          t[11] = r[2] + "T00:00:00Z";
+          t[12] = "template";
+          items.set(i, t);
+        }
+        expected = digest(items);
+      } else {
+        check(h.equals(F) && !items.isEmpty(), "请使用完整备份或单独选择模板导入");
+        String[] seal = items.remove(items.size() - 1);
+        check(seal.length == 2 && seal[0].equals("paw/1"), "缺少校验尾行");
+        expected = seal[1];
+      }
+    }
+    check(digest(items).equals(expected), "校验失败，文件可能损坏");
+    int n = 0;
+    Set<String> seen = new HashSet<>();
+    for (String[] r : items) {
+      check(r.length == fields.length && seen.add(r[0]), "字段错误或重复 ID");
+      if (insert(r, false)) n++;
+    }
+    return new JSONObject()
+        .put("added", n)
+        .put("skipped", items.size() - n)
+        .put("sha256", expected);
+  }
+
+  public synchronized JSONObject call(String op, JSONObject p) throws Exception {
+    db.begin();
+    boolean commit = false;
+    try {
+      JSONObject out = execute(op, p);
+      commit = !op.equals("preview");
+      return out;
+    } finally {
+      db.end(commit);
+    }
+  }
+
+  JSONObject execute(String op, JSONObject p) throws Exception {
+    JSONObject out = new JSONObject();
+    switch (op) {
+      case "view":
+        return view(p);
+      case "detail":
+        return obj(ref(req(p, "id")));
+      case "history":
+        return out.put(
+            "items", list("SELECT " + lite + " FROM records ORDER BY rowid DESC LIMIT 100"));
+      case "export":
+        return backup(req(p, "format"));
+      case "preview":
+      case "import":
+        if (op.equals("import")) check(Boolean.TRUE.equals(p.opt("confirm")), "请确认导入");
+        return restore(req(p, "data"), p.optBoolean("template"));
+      case "add":
+        {
+          String[] r = make(p, "local");
+          if (r[1].equals("void") || r[1].equals("budget"))
+            check(Boolean.TRUE.equals(p.opt("confirm")), "请确认变更");
+          return out.put("added", insert(r, true)).put("id", r[0]);
+        }
+      case "propose":
+        {
+          check(Arrays.asList("expense", "income").contains(req(p, "kind")), "代理只能建议收支");
+          p.remove("id");
+          p.remove("link");
+          p.remove("pic");
+          String[] r = make(p, "agent");
+          validate(r);
+          check(num("SELECT count(*) FROM pending") < 50, "待审批队列已满");
+          db.run("INSERT INTO pending VALUES(?,?)", r[0], obj(r).toString());
+          return out.put("pending", r[0]);
+        }
+      case "pending":
+        {
+          JSONArray a = new JSONArray();
+          for (String[] r : db.query("SELECT body FROM pending ORDER BY rowid"))
+            a.put(new JSONObject(r[0]));
+          return out.put("items", a);
+        }
+      case "decide":
+        {
+          check(Boolean.TRUE.equals(p.opt("confirm")), "请确认");
+          String id = req(p, "id");
+          List<String[]> a = db.query("SELECT body FROM pending WHERE id=?", id);
+          check(!a.isEmpty(), "建议已处理");
+          check(p.opt("approve") instanceof Boolean, "审批结果须为布尔值");
+          if (p.getBoolean("approve")) {
+            String[] r = row(new JSONObject(a.get(0)[0]));
+            r[11] = Instant.now().toString();
+            insert(r, false);
+          }
+          db.run("DELETE FROM pending WHERE id=?", id);
+          return out.put("ok", true);
+        }
+      default:
+        throw new IllegalArgumentException("未知操作");
+    }
+  }
+}

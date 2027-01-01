@@ -1,0 +1,68 @@
+package paw;
+import android.graphics.*;
+import android.graphics.drawable.Drawable;
+import java.util.*;
+
+// Generated from the original art in tests/illustrate.py
+final class PocketArt extends Drawable {
+ static final String[][] shapes={@SHAPES@};
+ static final int[][] palettes={{@DAY@},{@NIGHT@}};
+ static final Layer[][] cache=new Layer[shapes.length][];
+ static class Layer {
+   final Path p=new Path();
+   int fill,stroke;float width;
+   Layer(String line) {
+    StringTokenizer t=new StringTokenizer(line," MLCQZ",true);
+    fill=(int)num(t); stroke=(int)num(t); width=num(t);
+    while(t.hasMoreTokens()){
+      String c=t.nextToken();
+      switch(c){
+       case "M": p.moveTo(num(t),num(t));break;
+       case "L": p.lineTo(num(t),num(t));break;
+       case "Q": p.quadTo(num(t),num(t),num(t),num(t));break;
+       case "C": p.cubicTo(num(t),num(t),num(t),num(t),num(t),num(t));break;
+       case "Z": p.close();break;
+      }
+    }
+   }
+   static float num(StringTokenizer t){String n=t.nextToken();while(n.equals(" "))n=t.nextToken();return Float.parseFloat(n);}
+ }
+ // Only the four static illustrations use this bounded UI-thread cache. No ledger pixels.
+ static class Paper {
+  static final android.util.LruCache<Long,Bitmap> pages=new android.util.LruCache<Long,Bitmap>(512*1024){
+   protected int sizeOf(Long id,Bitmap b){return b.getAllocationByteCount();}
+  };
+ }
+ final int key,tint; final int[] palette;
+ final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+ PocketArt(int k,boolean dark,int color){
+  key=k;tint=color;palette=palettes[dark?1:0];
+  brush.setStrokeJoin(Paint.Join.ROUND);brush.setStrokeCap(Paint.Cap.ROUND);
+  if(cache[k]==null){Layer[] layers=new Layer[shapes[k].length]; for(int i=0;i<layers.length;i++) layers[i]=new Layer(shapes[k][i]);cache[k]=layers;}
+ }
+ public void draw(Canvas c){
+  Rect r=getBounds();
+  if(key>=4 || r.isEmpty() || (long)r.width()*r.height()>131072L){render(c,r);return;}
+  long id=((long)key<<40) | (palette==palettes[1]?1L<<39:0) | ((long)r.width()<<18) | r.height();
+  Bitmap b=Paper.pages.get(id);
+  if(b==null){
+    b=Bitmap.createBitmap(r.width(),r.height(),Bitmap.Config.ARGB_8888);
+    render(new Canvas(b),new Rect(0,0,r.width(),r.height()));
+    Paper.pages.put(id,b);
+  }
+  c.drawBitmap(b,null,r,null);
+ }
+ private void render(Canvas c,Rect r){
+  float w=key<4?180:24,h=key<4?150:24,scale=Math.min(r.width()/w,r.height()/h);
+  c.save();c.translate(r.exactCenterX()-w*scale/2,r.exactCenterY()-h*scale/2);c.scale(scale,scale);
+  for(Layer l:cache[key]){
+   if(l.fill>=0){brush.setColor(palette[l.fill]);brush.setStyle(Paint.Style.FILL);c.drawPath(l.p,brush);}
+   if(l.width>0){brush.setColor(l.stroke==8?tint:palette[l.stroke]);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(l.width);c.drawPath(l.p,brush);}
+  }
+  c.restore();
+ }
+ public void setAlpha(int a){brush.setAlpha(a);}
+ public void setColorFilter(ColorFilter f){brush.setColorFilter(f);}
+ public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+}
+

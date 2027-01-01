@@ -1,0 +1,3 @@
+id,kind,day,account,dest,category,amount,received,note,link
+sample_cash,account,2026-01-01,,,SGD,0,,示例钱包,
+sample_lunch,expense,2026-01-02,sample_cash,,餐饮,12.50,,模拟午餐,

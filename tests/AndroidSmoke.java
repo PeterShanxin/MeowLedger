@@ -155,4 +155,36 @@ public class AndroidSmoke {
       System.out.println("PASS native income, note, secure currency selector and MYR to SGD");
     }
   }
+
+  @Test
+  public void calendarAndDraft() throws Exception {
+    assertEquals(9007199254740993L, Main.minor(Main.json("v","9007199254740993"),"v"));
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app=controller.get();
+      idle();
+      tap("新建账户");
+      ((EditText)get("账户名称")).setText("QA");
+      tap("创建账户");
+      tap("日历");
+      tap("全部日期");
+      tap("统计");
+      tap("周");
+      assertTrue(app.weekly());
+      tap("年");
+      assertTrue(app.yearly());
+      tap("月");
+      tap("更多");
+      tap("English");
+      tap("Ledger");
+      tap("Add");
+      ((EditText)get("0.00")).setText("3.70");
+      ((EditText)get("Note")).setText("Draft");
+      tap("Income");
+      assertEquals("3.70",((EditText)get("0.00")).getText().toString());
+      assertEquals("Draft",((EditText)get("Note")).getText().toString());
+      tap("Close");
+      assertEquals(0,app.list("rows").size());
+      System.out.println("PASS native calendar, ranges, English, draft and exact minor units");
+    }
+  }
 }

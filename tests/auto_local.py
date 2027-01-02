@@ -117,14 +117,14 @@ def ui(a,b,relay):
                 click(skin)
                 click("私人同步")
                 if label=="pair":
-                    click("启用同步")
+                    click("高级 · 自建服务")
                 shot(label+str(i),wait_for)
                 click("×")
 
         click("更多")
         trio("pair","恢复密钥")
         click("私人同步")
-        click("启用同步")
+        click("高级 · 自建服务")
         page.locator("#syncHelp summary").click()
         shot("help","旧设备")
         page.locator("#syncHelp summary").click()

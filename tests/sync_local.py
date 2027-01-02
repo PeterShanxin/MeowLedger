@@ -93,7 +93,9 @@ def ui(a,b,server):
             click(skin)
             click('私人同步')
             capture('off','未启用')
-            click('启用同步')
+            assert page.locator('#endpoint,input[type=password]').count()==0
+            page.get_by_text('暂未开放').wait_for()
+            click('高级 · 自建服务')
             capture('pair','恢复密钥')
             if i!=2: click('×')
         def fill(token):
@@ -106,7 +108,7 @@ def ui(a,b,server):
         click('×')
         all_themes('denied','授权失败')
         click('私人同步')
-        click('启用同步')
+        click('高级 · 自建服务')
         fill(server.read('first'))
         capture('checked','上次核对完成')
         click('×')
@@ -137,7 +139,7 @@ def ui(a,b,server):
         all_themes('disabled','未启用')
         page.set_viewport_size({'width':320,'height':480})
         click('私人同步')
-        click('启用同步')
+        click('高级 · 自建服务')
         capture('narrow','恢复密钥')
         browser.close()
         print('PASS real Web pair, denied, offline, retry, conflict on both, disable, 3 themes',flush=True)

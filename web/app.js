@@ -24,7 +24,7 @@ async function api(op, p = {}) {
     body: JSON.stringify(p),
   });
   const out = await res.json();
-  if (!res.ok) throw Error(out.error);
+  if (!res.ok) throw Error(message(out.error));
   return out;
 }
 const today = () => {
@@ -44,18 +44,61 @@ const fmt = (n) => {
   );
 };
 const dec = (n) => fmt(n).replaceAll(",", "").replace("−", "-");
-const kinds = {
-  expense: "支出",
-  income: "收入",
-  transfer: "转账",
-  refund: "退款",
-  account: "账户",
-  budget: "预算",
-  rule: "周期",
-  void: "撤销",
+
+const allCategories="餐饮 交通 购物 工资 居家 娱乐 医疗 其他 Food Travel Shop Salary Home Fun Health Other".split(" ");
+let english=false,kinds,cats,fonts,tabs;
+const coins="SGD MYR CNY USD EUR GBP HKD AUD CAD NZD THB".split(" ");
+const u=(zh,en)=>english?en:zh;
+const translations={
+  "已解锁 · 本次尚未核对": "Unlocked, awaiting check",
+  "未启用 · 仅本机": "Local only",
+  "本机有新记录": "New local entries",
+  "已锁定": "Locked",
+  "上次核对完成": "Last check complete",
+  "本批完成 · 仍需继续核对": "Batch complete. Continue syncing.",
+  "连接中断 · 记录已保留": "Offline. Entries kept.",
+  "授权失败 · 请核对设备权限和恢复密钥": "Access denied. Check device access and recovery key.",
+  "已有账本不能直接合并 · 请使用空账本": "Cannot merge existing ledgers. Use an empty ledger.",
+  "验证失败 · 请检查服务地址、密钥和历史": "Verification failed. Check the server, key and history.",
+  "请检查服务地址和两项 64 位凭据": "Check server and both 64-character credentials.",
+  "冲突暂停 · 先分别导出两端备份": "Conflict. Back up both ledgers before continuing.",
+  "容量不足 · 保留本机数据并导出备份": "Storage full. Keep the local ledger and export a backup.",
+  "请求过多 · 请稍后重试": "Too many requests. Retry later.",
+  "未完成 · 请检查服务后重试": "Check the server and retry.",
+  "请输入金额，最多两位小数": "Enter an amount with up to two decimal places.",
+  "请填写跨币转账的实际到账金额": "Enter the amount received in the destination currency.",
+  "账户名重复": "Wallet name already exists.",
+  "请填写分类": "Enter a category.",
+  "请先撤销关联退款": "Reverse linked refunds first.",
+  "金额必须大于零": "Amount must be positive.",
+  "退款超过剩余可退金额": "Refund exceeds the remaining amount.",
+  "请填写账户名称和支持的币种": "Enter a wallet name and a supported currency.",
+  "检查转入账户和金额，同币种须相等": "Check the destination and amounts. Same-currency amounts must match.",
+  "退款需关联原支出，且日期不能早于原单": "Choose the original expense and a refund date on or after it.",
+  "日期无效": "Invalid date.",
+  "校验失败，文件可能损坏": "Verification failed. File may be damaged."
 };
-const coins = "SGD MYR CNY USD EUR GBP HKD AUD CAD NZD THB".split(" "),
-  cats = ["餐饮", "交通", "购物", "工资", "居家", "娱乐", "医疗", "其他"];
+const message=text=>english&&Object.hasOwn(translations,text)?translations[text]:text;
+function language(en){
+  english=en;
+  document.documentElement.lang=english?"en":"zh-CN";
+  $("header b").lastChild.textContent=u("妙记","MeowLedger");
+  $("#skin").setAttribute("aria-label",u("深浅切换","Toggle theme"));
+  tabs = [u("明细", "Ledger"), u("统计", "Stats"), u("记一笔", "Add"), u("账户", "Wallets"), u("更多", "More")];
+  fonts=[u("跟随主题", "Use theme"),u("无衬线", "Sans"),u("衬线", "Serif"),u("等宽", "Mono")];
+  kinds = {
+  expense: u("支出", "Expense"),
+  income: u("收入", "Income"),
+  transfer: u("转账", "Transfer"),
+  refund: u("退款", "Refund"),
+  account: u("账户", "Wallets"),
+  budget: u("预算", "Budget"),
+  rule: u("周期", "Recurring"),
+  void: u("撤销", "Reverse"),
+};
+  cats = [u("餐饮", "Food"), u("交通", "Travel"), u("购物", "Shop"), u("工资", "Salary"), u("居家", "Home"), u("娱乐", "Fun"), u("医疗", "Health"), u("其他", "Other")];
+
+}
 let state = {
     month: today().slice(0, 7),
     currency: localStorage.coin || "SGD",
@@ -64,7 +107,7 @@ let state = {
   data,
   page = 0,
   skin = "", dark=false, face=0, seq=0;
-const families=["","paint","min"],fonts=["跟随主题","无衬线","衬线","等宽"];
+const families=["","paint","min"];
 function family(){return face || (skin==="min" ? 3 : 1);}
 function theme(){
  for(let i=0;i<8;i++)document.body.style.setProperty("--p"+i,"#"+pigments[+dark][i]);
@@ -72,11 +115,11 @@ function theme(){
  document.body.dataset.face=family();
  document.body.dataset.journal=String(skin==="paint" && face===0);
  $("#skin").textContent=dark?"☀":"◐";
- $("#skin").title=dark?"切换浅色":"切换深色";
+ $("#skin").title=dark?u("切换浅色", "Light mode"):u("切换深色", "Dark mode");
 }
 let writing=Promise.resolve();
 function persist(){
- const value=""+families.indexOf(skin)+(dark?1:0)+face;
+ const value=""+families.indexOf(skin)+(dark?1:0)+face+(english?"e":"");
  theme();
  writing=writing.then(()=>api("appearance",{value})).catch(fail);
  return writing;
@@ -105,13 +148,13 @@ function art(i){
 for(let i=0;i<8;i++)document.body.style.setProperty("--p"+i,"#"+pigments[0][i]);
 function heading(title,i){
  // Keep dynamic and partially covered dialog titles entirely in the body face.
- const system=i===1 && !["新建账户","每月支出","原单退款","记一笔"].includes(title);
+ const system=i===1 && ![u("新建账户", "New wallet"),u("每月支出", "Monthly bill"),u("原单退款", "Refund"),u("记一笔", "Add")].includes(title);
  return '<div class="heading"><h2'+(system?' class="system-title"':'')+'>'+title+'</h2>'+art(i)+'</div>';
 }
 function appearance(){
  let current=family();
- return heading("外观",3)+'<div class="chips themes">'+["经典","妙绘","极简"].map((v,i)=>button(v,"skin:"+i,skin===families[i]?"selected":"")).join("")+'</div>'+
- card('<div class="sample"><small>字体 · '+(skin==="paint" && face===0 ? "站酷快乐体标题" : fonts[current])+(face===0?'　/　跟随主题':'')+'</small><b>日常钱包　Wallet</b><span>SGD −1,280.50　 ¥ 36.00</span></div>')+
+ return heading(u("外观", "Appearance"),3)+'<div class="chips themes">'+[u("经典", "Classic"),u("妙绘", "Sketch"),u("极简", "Minimal")].map((v,i)=>button(v,"skin:"+i,skin===families[i]?"selected":"")).join("")+'</div>'+
+ card("<div class=\"sample\"><small>"+u("字体 · ", "Font · ")+(skin==="paint" && face===0 ? u("站酷快乐体标题", "ZCOOL KuaiLe titles") : fonts[current])+(face===0?u("　/　跟随主题", " / Use theme"):'')+"</small><b>"+u("日常钱包　Wallet", "Daily wallet")+"</b><span>SGD −1,280.50　 ¥ 36.00</span></div>")+
  '<div class="chips faces">'+[1,2,3,0].map(i=>button(fonts[i],"face:"+i,face===i?"selected":"")).join("")+'</div>';
 }
 const paths = [
@@ -131,7 +174,7 @@ const paths = [
 const icon = (i) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${i === 7 ? 3.8 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`;
 const button = (txt, action, cls = "soft") =>
-  `<button type="button" class="${cls}" ${/^(skin|face|kind|cat):/.test(action)?'aria-pressed="'+(cls==="selected")+'"':""} data-a="${action}">${txt}</button>`;
+  `<button type="button" class="${cls}" ${/^(skin|face|kind|cat|range|series):/.test(action)?'aria-pressed="'+(cls==="selected")+'"':""} data-a="${action}">${txt}</button>`;
 const opt = (ls, v) =>
   ls
     .map((o) => {
@@ -148,97 +191,155 @@ const card = (s) => `<div class="card">${s}</div>`,
   metric = (a, b) => `<div class="metric"><span>${a}</span><b>${b}</b></div>`;
 const acct = (id) => data.accounts.find((a) => a.id === id),
   names = () => data.accounts.map((a) => [a.id, a.note + " · " + a.category]);
-const tabs = ["明细", "统计", "记一笔", "账户", "更多"];
+
 function row(r) {
   const i =
     r.kind === "transfer"
       ? 11
       : r.kind === "income"
         ? 3
-        : cats.includes(r.category)
-          ? cats.indexOf(r.category)
+        : allCategories.includes(r.category)
+          ? allCategories.indexOf(r.category)%8
           : 7;
+  const time = new Date(r.stamp);
+  const clock = isNaN(time) ? "" : time.toTimeString().slice(0,5);
   const plus = ["income", "refund"].includes(r.kind);
   return button(
-    `<span class="ico t${i % 5}" aria-hidden="true">${icon(i)}</span><span class="grow"><strong>${esc(r.note || r.category)}</strong><small>${esc(r.kind === "transfer" ? acct(r.account).category + " → " + acct(r.dest).category : (r.kind === "refund" ? "退款 · " : "") + r.category + " · " + acct(r.account).note)}${+r.pic ? " · 图" : ""}</small></span><b class="${plus ? "pos" : ""}">${plus ? "+" : r.kind === "transfer" ? "↔ " : "−"}${fmt(r.amount)}</b>`,
+    `<span class="ico t${i % 5}" aria-hidden="true">${icon(i)}</span><span class="grow"><strong>${esc(r.note || r.category)}</strong><small>${esc(r.kind === "transfer" ? acct(r.account).category + " → " + acct(r.dest).category : (r.kind === "refund" ? u("退款 · ", "Refund · ") : "") + (r.note ? r.category : ""))}${+r.pic ? u(" · 图", " · Image") : ""}</small></span><time title="${u("入账时间", "Posted")}">${clock}</time><b class="${plus ? "pos" : ""}">${plus ? "+" : r.kind === "transfer" ? "↔ " : "−"}${fmt(r.amount)}</b>`,
     "detail:" + r.id,
     "row",
   );
 }
+let range = "month", anchor = today(), series = "spent", calendarOpen = false;
+const dateKey = d => d.toISOString().slice(0,10);
+const utc = key => new Date(key+"T00:00:00Z");
+function shift(key, count) {
+  const d=utc(key);
+  d.setUTCDate(d.getUTCDate()+count);
+  return dateKey(d);
+}
 function period() {
-  return `<div class="period">${button("‹", "prev")}<input aria-label="月份" type="month" value="${state.month}" id="month">${button("›", "next")}<select id="coin" aria-label="币种" style="width:auto">${opt(coins, state.currency)}</select></div>`;
+  const reporting=page===1 && range!=="month";
+  const label=range==="year" ? state.month.slice(0,4) : data.start+" – "+data.end.slice(5);
+  const picker=reporting ? button(label,"now","link") :
+    u("<input aria-label=\"月份\" type=\"month\" value=\"", "<input aria-label=\"Month\" type=\"month\" value=\"")+state.month+'" id="month">';
+  return '<div class="period">'+button("‹","prev")+picker+button("›","next")+
+    u("<select id=\"coin\" aria-label=\"币种\">", "<select id=\"coin\" aria-label=\"Currency\">")+opt(coins,state.currency)+'</select></div>';
 }
 function hero() {
-  const b = BigInt(data.budget),
-    s = BigInt(data.spent),
-    left = b - s;
-  return `<div class="hero"><div class="balance"><div><small>本月净支出　·　${state.currency}</small><strong class="${fmt(s).length>11?"lengthy extended":fmt(s).length>7?"lengthy":""}">${fmt(s)}</strong><div>收入　+${fmt(data.income)}</div></div>${art(page===1?2:0)}</div>${b ? line(`<span>${left >= 0 ? "预算剩余" : "超出预算"} ${fmt(left >= 0 ? left : -left)}</span>`, `<span>${fmt(b)}</span>`) + `<div class="track"><i style="width:${Math.max(0, Math.min(100, Number((s * 100n) / b)))}%"></i></div>` : ""}</div>`;
+  const b=BigInt(data.budget), s=BigInt(data.spent), left=b-s;
+  const budget=b>0n && (page===0 || range==="month");
+  return '<div class="hero"><div class="totals">'+
+    "<div><small>"+u("净支出", "Net spend")+"</small><strong>"+fmt(s)+'</strong></div>'+
+    "<div><small>"+u("收入", "Income")+"</small><strong>"+fmt(data.income)+'</strong></div>'+
+    art(page===1?2:0)+'</div>'+
+    (budget?line('<span>'+(left>=0n?u("预算剩余", "Remaining"):u("超出预算", "Over budget"))+'</span>',
+      '<b>'+fmt(left<0n?-left:left)+' / '+fmt(b)+'</b>')+
+      '<div class="track"><i style="width:'+Math.max(0,Math.min(100,Number(s*100n/b)))+'%"></i></div>':'')+'</div>';
+}
+const daily = key => BigInt(data.earnings[key]||0) - BigInt(data.days[key]||0);
+const signed = v => (v>0n?"+":"")+fmt(v);
+function calendar() {
+  let cells='<i style="grid-column:span '+((utc(data.start).getUTCDay()+6)%7)+'"></i>';
+  if(utc(data.start).getUTCDay()===1) cells="";
+  for(let day=data.start;day<=data.end;day=shift(day,1)){
+    const value=daily(day), amount=signed(value), active=day in data.days || day in data.earnings;
+    const compact=amount.replaceAll(",","").replace(/\.00$/,"");
+    const description=day+(active?u("　结余 ", " Net ")+amount:"");
+    cells+='<button type="button" aria-label="'+description+'" title="'+description+
+      '" aria-pressed="'+(state.day===day)+'" data-a="day:'+day+'" class="'+(today()===day?'today':'')+'">'+
+      Number(day.slice(-2))+'<span class="money '+(value>0n?'pos':'')+'">'+
+      (active?(compact.length>7?(value<0n?"−…":"+…"):compact):"")+'</span></button>';
+  }
+  return '<div class="calendar '+(calendarOpen?'open':'')+'">'+
+    line("<b>"+u("每日结余", "Daily net")+"</b>",button(u("全部日期", "All dates"),"day:","link"))+
+    '<div class="grid">'+Array.from(u("一二三四五六日","MTWTFSS"),x=>'<small>'+x+'</small>').join("")+cells+'</div></div>';
 }
 function bills() {
-  let out = "",
-    date = "";
-  for (const r of data.rows) {
-    if (r.day !== date) {
-      if (date) out += "</div>";
-      date = r.day;
-      out += `<small class="day">${date === today() ? "今天　" : ""}${date.slice(5).replace("-", " 月 ")} 日</small><div class="card">`;
+  const filtered=state.q || state.kind || state.account;
+  let out="", date="";
+  for(const r of data.rows){
+    if(r.day!==date){
+      date=r.day;
+      out+='<div class="day"><b>'+date.slice(5).replace("-"," / ")+'　'+u(["周日","周一","周二","周三","周四","周五","周六"],["Sun","Mon","Tue","Wed","Thu","Fri","Sat"])[utc(date).getUTCDay()]+'</b>'+
+        (filtered?"":"<span>"+u("结余　", "Net ")+signed(daily(date))+'</span>')+'</div>';
     }
-    out += row(r);
+    out+=row(r);
   }
-  return (
-    (out ? out + "</div>" : '<div class="empty">' + art(3) + '没有匹配的账目</div>') +
-    line(
-      state.offset ? button("上一页", "back") : "",
-      data.rows.length === 50 ? button("下一页", "forward") : "",
-    )
-  );
+  return '<section class="ledger">'+line('<h2>'+(state.day?button(state.day.slice(5)+" ×","day:","link"):u("本月明细", "Entries"))+'</h2>',
+    '<div>'+button(u("日历", "Dates"),"calendar","calToggle")+button(filtered?u("已筛选 · 修改", "Edit filter"):u("搜索与筛选", "Filter"),"search","link")+'</div>')+
+    (out || '<div class="empty">'+art(3)+u("没有匹配的账目", "No matching entries")+"</div>")+
+    line(state.offset?button(u("上一页", "Previous"),"back"):"",data.rows.length===50?button(u("下一页", "Next"),"forward"):"")+'</section>';
 }
-function stats() {
-  const days = new Date(state.month + "-01T12:00:00");
-  days.setMonth(days.getMonth() + 1, 0);
-  const abs = (v) => (v < 0n ? -v : v);
-  let max = Object.values(data.days)
-      .map(BigInt)
-      .map(abs)
-      .reduce((a, b) => (a > b ? a : b), 1n),
-    bars = "";
-  for (let i = 1; i <= days.getDate(); i++) {
-    let v = BigInt(
-      data.days[state.month + "-" + ("" + i).padStart(2, "0")] || 0,
-    );
-    bars += `<i class="${v<0n?"negative":""}" title="${i} 日　${fmt(v)}" style="background:var(${v < 0n ? "--sub" : "--a"});height:${Math.max(1, Number((abs(v) * 100n) / max))}%"></i>`;
+function trend(keys, values) {
+  let high=0n,low=0n;
+  for(const v of values){if(v>high) high=v;if(v<low) low=v;}
+  const x=i=>600*i/(values.length-1), y=v=>146-Number(138n*(v-low)/(high-low||1n));
+  const points=values.map((v,i)=>x(i)+","+y(v)).join(" ");
+  const i=values.indexOf(high>=-low?high:low);
+  return '<div class="chart"><svg preserveAspectRatio="none" viewBox="-6 0 612 154" aria-hidden="true">'+
+    '<path d="M0 '+y(0n)+'H600" stroke="var(--sub)" stroke-dasharray="4 5"/>'+
+    '<polygon points="0,'+y(0n)+' '+points+' 600,'+y(0n)+'" fill="currentColor" opacity=".09"/>'+
+    '<polyline points="'+points+'" stroke="currentColor" fill="none" stroke-width="3" stroke-linejoin="round"/>'+
+    "</svg>"+u("<input aria-label=\"趋势日期\" type=\"range\" id=\"point\" min=\"0\" max=\"", "<input aria-label=\"Trend date\" type=\"range\" id=\"point\" min=\"0\" max=\"")+(keys.length-1)+'" value="'+i+'"></div>'+
+    line('<small>'+keys[0].slice(5)+'</small>','<b id="reading" class="money"></b><small>'+keys.at(-1).slice(5)+'</small>');
+}
+function breakdown(map) {
+  const entries=Object.entries(map).sort((a,b)=>Number(BigInt(b[1])-BigInt(a[1])));
+  const total=entries.reduce((sum,[,v])=>sum+(BigInt(v)>0n?BigInt(v):0n),0n);
+  let slices="",list="", from=0;
+  for(const [i,[name,value]] of entries.entries()){
+    const size=BigInt(value)>0n?100*Number(value)/Number(total):0;
+    const color="var(--slice"+i%6+")";
+    if(size) slices+='<circle cx="50" cy="50" r="40" pathLength="100" stroke="'+color+'" stroke-dasharray="'+size+' 100" stroke-dashoffset="-'+from+'"/>';
+    from+=size;
+    list+=metric('<span><i style="background:'+color+'"></i>'+esc(name)+'</span>',
+      (size?'<small>'+size.toFixed(1)+'%</small> ':"")+fmt(value));
   }
-  return (
-    hero() +
-    line("<h2>每日净支出</h2>", button("设置预算", "budget", "link")) +
-    card(
-      `<div class="chart">${bars}</div>` +
-        line(
-          "<small>1 日　·　空心柱为净退款</small>",
-          `<small>${days.getDate()} 日</small>`,
-        ),
-    ) +
-    "<h2>分类净支出</h2>" +
-    card(
-      Object.entries(data.categories)
-        .sort((a, b) => (BigInt(a[1]) > BigInt(b[1]) ? -1 : 1))
-        .map(([k, v]) => metric(esc(k), fmt(v)))
-        .join("") || "暂无数据",
-    )
-  );
+  return '<div class="breakdown">'+(total?'<svg viewBox="0 0 100 100" fill="none" stroke-width="14" aria-hidden="true">'+slices+'</svg>':'')+
+    '<div>'+(list||u("暂无数据", "No data"))+'</div></div>';
+}
+let chartKeys, chartValues;
+function stats() {
+  const income=series==="income", map=income?data.earnings:data.days;
+  const keys=range==="year"?Array.from({length:12},(_,i)=>state.month.slice(0,5)+String(i+1).padStart(2,"0")):[];
+  if(range!=="year") for(let d=data.start;d<=data.end;d=shift(d,1))keys.push(d);
+  chartKeys=keys;
+  chartValues=keys.map(k=>BigInt(map[k]||0));
+  const n=BigInt(1+(utc(data.end)-utc(data.start))/86400000);
+  const spent=BigInt(data.spent);
+  const average=(spent+(spent<0n?-1n:1n)*(n/2n))/n;
+  return '<div class="chips ranges">'+["week","month","year"].map((v,i)=>button(u(["周","月","年"],["Week","Month","Year"])[i],"range:"+v,range===v?"selected":"")).join("")+'</div>'+
+    '<div class="report"><section>'+hero()+'<div class="facts">'+
+    metric(u("结余", "Net"),signed(BigInt(data.income)-spent))+metric(u("日均净支出", "Daily avg."),fmt(average))+
+    metric(u("支出分类", "Categories"),Object.keys(data.categories).length)+'</div>'+
+    line("<h2 class=\"system-title\">"+u("收支趋势", "Trend")+"</h2>",'<div class="chips">'+button(u("净支出", "Net spend"),"series:spent",income?"":"selected")+
+      button(u("收入", "Income"),"series:income",income?"selected":"")+'</div>')+trend(keys,chartValues)+
+    (range==="month"?button(u("设置预算", "Set budget"),"budget","link"):"")+'</section>'+
+    '<section><h2 class="system-title">'+(income?u("收入来源", "Income sources"):u("分类净支出", "Spending by category"))+'</h2>'+
+    breakdown(income?data.sources:data.categories)+'</section></div>';
+}
+function bindTrend(){
+  const point=$("#point");
+  if(!point)return;
+  point.oninput=()=>{
+    const label=chartKeys[point.value]+"　"+fmt(chartValues[point.value]);
+    $("#reading").textContent=label;
+    point.setAttribute("aria-valuetext",label);
+  };
+  point.oninput();
 }
 function assets() {
   return (
-    heading("资产总览",0) +
-    card(
-      Object.entries(data.totals)
+    heading(u("资产总览", "Balances"),0) +
+    '<div class="assetTotals">' +
+      (Object.entries(data.totals)
         .map(([c, v]) => metric(c, fmt(v)))
-        .join("") || "尚无账户",
-    ) +
-    line("<h2>我的账户</h2>", button("＋ 新建账户", "account", "link")) +
+        .join("") || u("尚无账户", "No wallets")) + "</div>" +
+    line("<h2>"+u("我的账户", "Wallets")+"</h2>", button(u("＋ 新建账户", "＋ New wallet"), "account", "link")) +
     card(
       data.accounts
-        .map((a) => metric(esc(a.note), a.category + " " + fmt(a.balance)))
+        .map((a) => button('<span>'+esc(a.note)+'</span><b class="money">'+a.category+" "+fmt(a.balance)+'</b><span aria-hidden="true">›</span>',"wallet:"+a.id,"metric wallet"))
         .join(""),
     )
   );
@@ -284,7 +385,7 @@ for(const event of ["pointerdown","keydown","wheel"]) document.addEventListener(
 async function syncRequest(args) {
   if(syncing) return;
   syncing = true;
-  modal("私人同步", "<p>正在核对加密记录…</p>");
+  modal(u("私人同步", "Private sync"), "<p>"+u("正在核对加密记录…", "Checking encrypted entries…")+"</p>");
   const pending = sheet.querySelector("p");
   try {
     const s = await api("sync", args);
@@ -295,38 +396,46 @@ async function syncRequest(args) {
   } finally { syncing=false; }
 }
 function syncPanel(s, pair=false) {
-  const help='<details id="syncHelp"><summary>配对与恢复</summary>'+
-    '<p>端到端加密。核实地址，设备码一机一码。两项均为 64 位小写十六进制。恢复密钥另存离线，服务端无法找回。</p>'+
-    '<p>换机用空账本、新设备码和原密钥。旧设备需另行撤权。关网页不会锁定，请锁定或退出桌面进程。</p>'+
-    '<p>仅同步已入账记录和原图。核对时间只代表本机进度。冲突时分别导出备份，保留原库，人工核对后再迁入新库。</p></details>';
-  const info = card("<strong>"+esc(s.message)+"</strong>" +
+  const help="<details id=\"syncHelp\"><summary>"+u("配对与恢复", "Pairing and recovery")+"</summary>"+
+    "<p>"+u("端到端加密。核实地址，设备码一机一码。两项均为 64 位小写十六进制。恢复密钥另存离线，服务端无法找回。", "Verify the server and use one device code per device. Both credentials need 64 lowercase hex characters. Keep your recovery key offline. Lost keys cannot be recovered.")+"</p>"+
+    "<p>"+u("换机用空账本、新设备码和原密钥。旧设备需另行撤权。关网页不会锁定，请锁定或退出桌面进程。", "Use an empty ledger, new device code and original key. Revoke old devices separately. Lock or quit the desktop process before leaving.")+"</p>"+
+    "<p>"+u("仅同步已入账记录和原图。核对时间只代表本机进度。冲突时分别导出备份，保留原库，人工核对后再迁入新库。", "Only posted entries and images sync. The timestamp reflects this device. For conflicts, back up both ledgers, keep the originals and reconcile before migrating.")+"</p></details>";
+  const info = card("<strong>"+esc(message(s.message))+"</strong>" +
     (s.problem ? "<p>"+esc(s.problem)+"</p>" : "")+
-    (s.enabled || s.pending?"<p>已核对 "+esc(s.n)+" 条　·　待发送 "+s.pending+" 条</p>":"")+
+    (s.enabled || s.pending?"<p>"+u("已核对 ", "Checked ")+esc(s.n)+u(" 条　·　待发送 ", " · Pending ")+s.pending+u(" 条", " ")+"</p>":"")+
     (s.enabled && s.checkedAt?"<small>"+esc(new Date(s.checkedAt).toLocaleString())+"</small>":""));
   if(pair) {
     const secret = 'type="password" autocomplete="off" required pattern="[a-f0-9]{64}" spellcheck="false"';
-    return modal("配对设备",
-      field("endpoint","服务地址",s.endpoint,s.pinned?"readonly":'required placeholder="https://"')+
-      field("token","设备码", "",secret)+field("key","恢复密钥","",secret)+
-      '<label class="autoChoice"><input type="checkbox" name="auto" checked>在使用时自动同步</label>'+help,
+    return modal(s.enabled?u("解锁设备", "Unlock"):u("自建服务", "Self-hosted sync"),
+      field("endpoint",u("服务地址", "Server URL"),s.endpoint,s.pinned?"readonly":'required placeholder="https://"')+
+      field("token",u("设备码", "Device code"), "",secret)+field("key",u("恢复密钥", "Recovery key"),"",secret)+
+      "<label class=\"autoChoice\"><input type=\"checkbox\" name=\"auto\" checked>"+u("在使用时自动同步", "Sync while open")+"</label>"+help,
       async p=>{
-        if(!confirm(s.records&&!s.pinned?"已另存备份，确认加密发送账目和原图到空库？":"确认与此服务端到端加密同步账目和原图？"))return;
+        if(!confirm(s.records&&!s.pinned?u("已另存备份，确认加密发送账目和原图到空库？", "Have you saved a backup? Send encrypted entries and images to this empty vault?"):u("确认与此服务端到端加密同步账目和原图？", "Sync entries and images with this server using end-to-end encryption?")))return;
         return syncRequest({...p,auto:p.auto==="on",op:"pair",confirm:true,seed:!!s.records});
-      },"确认配对并同步");
+      },u("确认配对并同步", "Pair and sync"));
   }
   sheet.dataset.signature=JSON.stringify([s.state,s.n,s.pending,s.checkedAt,s.automatic,s.running]);
-  modal("私人同步",'<div id="syncSummary">'+info+"</div>"+
-    (s.ready?"<p>"+(s.automatic?(s.running?"前台自动同步":"自动同步已暂停"):"手动同步")+"</p>":"")+
-    (s.retryMs?"<p>稍后自动重试</p>":"")+
-    '<div class="sync-actions">'+(s.ready?button("立即同步","pull","primary")+
-    (s.problem?"":button(s.automatic?"改为手动":"开启自动同步",s.automatic?"manual":"automatic"))+
-    button("锁定设备","lock"):button(s.enabled?"解锁设备":"启用同步","connect","primary"))+
-    (s.enabled?button("关闭同步","disconnect","soft"):"")+"</div>"+help);
+  if(!s.enabled) {
+    modal(u("私人同步", "Private sync"),'<div id="syncSummary">'+
+      (s.state==="off"?line("<b>"+u("仅本机", "On device")+"</b>","<small>"+u("云同步未启用", "Cloud sync off")+"</small>"):info)+
+      "</div><div class=\"metric\"><span>"+u("妙记云", "MeowLedger Cloud")+"</span><small>"+u("暂未开放", "Unavailable")+"</small></div>"+
+      button(u("高级 · 自建服务", "Advanced · Self-hosted sync"),"connect","link"));
+    track(s);
+    return;
+  }
+  modal(u("私人同步", "Private sync"),'<div id="syncSummary">'+info+"</div>"+
+    (s.ready?"<p>"+(s.automatic?(s.running?u("前台自动同步", "Sync while open"):u("自动同步已暂停", "Auto sync paused")):u("手动同步", "Manual sync"))+"</p>":"")+
+    (s.retryMs?"<p>"+u("稍后自动重试", "Retrying shortly")+"</p>":"")+
+    '<div class="sync-actions">'+(s.ready?button(u("立即同步", "Sync now"),"pull","primary")+
+    (s.problem?"":button(s.automatic?u("改为手动", "Use manual sync"):u("开启自动同步", "Enable auto sync"),s.automatic?"manual":"automatic"))+
+    button(u("锁定设备", "Lock device"),"lock"):button(u("解锁设备", "Unlock"),"connect","primary"))+
+    (s.enabled?button(u("关闭同步", "Turn off sync"),"disconnect","soft"):"")+"</div>"+help);
   track(s);
 }
 function more() {
   return (
-    '<div id="appearance" style="display:contents">'+appearance()+'</div>'+line("<h2>每月账单</h2>", button("＋ 新建", "rule", "link")) +
+    '<div class="settings"><section><div id="appearance" style="display:contents">'+appearance()+'</div>'+button(english?'简体中文':'English','language','link')+'</section><section>'+line("<h2>"+u("每月账单", "Monthly bills")+"</h2>", button(u("＋ 新建", "＋ New"), "rule", "link")) +
     card(
       data.rules
         .map((r) =>
@@ -335,34 +444,34 @@ function more() {
               " · " +
               fmt(r.amount) +
               `<small>${r.due} · ${esc(acct(r.account).note)}</small>`,
-            (r.paid ? "已记" : button("入账", "pay:" + r.id)) +
-              button("停用", "stop:" + r.id, "warn"),
+            (r.paid ? u("已记", "Posted") : button(u("入账", "Post"), "pay:" + r.id)) +
+              button(u("停用", "Stop"), "stop:" + r.id, "warn"),
           ),
         )
-        .join("") || "<p>每月到期后，在这里确认入账。</p>",
+        .join("") || "<small>"+u("暂无账单", "No bills")+"</small>",
     ) +
-    "<h2>本机数据</h2>" +
+    "</section><section><h2>"+u("本机数据", "Local data")+"</h2>" +
     card(
       [
-        ["私人同步", "sync"],
-        ["待审批建议", "pending"],
-        ["变更记录", "history"],
-        ["导出 JSON", "export:json"],
-        ["导出 CSV", "export:csv"],
-        ["导入备份", "import"],
-        ["通用模板导入", "template"],
+        [u("私人同步", "Private sync"), "sync"],
+        [u("待审批建议", "Suggestions"), "pending"],
+        [u("变更记录", "Activity"), "history"],
+        [u("导出 JSON", "Export JSON"), "export:json"],
+        [u("导出 CSV", "Export CSV"), "export:csv"],
+        [u("导入备份", "Import backup"), "import"],
+        [u("通用模板导入", "Import template"), "template"],
       ]
         .map(([n, a]) =>
-          button(n + "<span aria-hidden=true>›</span>", a, "row"),
+          button(n + "<span aria-hidden=true>›</span>", a, "row menu"),
         )
         .join(""),
     ) +
-    "<small>同步默认关闭。导出含原图与备注，请妥善保管。</small>"
+    "<details><summary>"+u("隐私与 MCP", "Privacy and MCP")+"</summary><p>"+u("备份含原图与备注。MCP 可读取账目，建议需在本机审批。请勿分享管理链接。", "Backups contain original images and notes. MCP can read entries. Review suggestions locally. Keep the management link private.")+"</p></details></section></div>"
   );
 }
 async function refresh() {
   const n = ++seq,
-    d = await api("view", state);
+    d = await api("view", {...state,day:page===0?state.day:"",period:page===1?range:"month",anchor});
   if (n !== seq) return;
   data = d;
   $("nav").innerHTML = tabs
@@ -374,42 +483,39 @@ async function refresh() {
       ),
     )
     .join("");
+  $("nav .active")?.setAttribute("aria-current","page");
   view.innerHTML =
     (page === 3 ? "" : period()) +
     (page === 0
       ? !data.accounts.length
         ? card(
-            '<div class="empty">' + art(3) + '<b>从一个账户开始</b><p>先给钱包取个名字，选择记账币种。</p>' +
-              button("新建账户", "account", "primary") +
+            '<div class="empty">' + art(3) + "<b>"+u("从一个账户开始", "Start with a wallet")+"</b>" +
+              button(u("新建账户", "New wallet"), "account", "primary") +
               "</div>",
           )
-        : hero() +
-          line(
-            "<h2>本月明细</h2>",
-            button(
-              state.q || state.kind || state.account
-                ? "已筛选 · 修改"
-                : "搜索与筛选",
-              "search",
-              "link",
-            ),
-          ) +
-          bills()
+        : '<div class="spread"><aside>'+hero()+calendar()+'</aside>'+bills()+'</div>'
       : page === 1
         ? stats()
         : page === 3
           ? assets()
           : more());
-  document.querySelectorAll("nav .active").forEach(el=>el.setAttribute("aria-current","page"));
-  document.querySelectorAll(".period button").forEach((el,i)=>el.setAttribute("aria-label",i?"下个月":"上个月"));
+  bindTrend();
+  $(".calToggle")?.setAttribute("aria-expanded",String(calendarOpen));
+  $('[data-a="prev"]')?.setAttribute("aria-label",u("上一期", "Previous period"));
+  $('[data-a="next"]')?.setAttribute("aria-label",u("下一期", "Next period"));
+  if($(".period .link")) $(".period .link").title=u("返回今天","Today");
   if ($("#coin")) {
     $("#coin").onchange = (e) =>
       change({ currency: e.target.value, account: "" });
-    $("#month").onchange = (e) =>
+    if ($("#month")) $("#month").onchange = (e) =>
       e.target.value && change({ month: e.target.value });
   }
 }
 function change(p) {
+  if(p.month && p.month!==state.month){
+    state.day="";
+    if(!anchor.startsWith(p.month))anchor=p.month===today().slice(0,7)?today():p.month+"-01";
+  }
   Object.assign(state, { offset: 0 }, p);
   localStorage.coin = state.currency;
   window.scrollTo(0, 0);
@@ -431,13 +537,14 @@ dlg.addEventListener("close", () => {
     sheet.onsubmit = null;
   }
 });
-function modal(title, html, submit, action = "保存", again = false) {
+function modal(title, html, submit, action = u("保存", "Save"), again = false) {
+  dlg.setAttribute("aria-label",title.replace(/<[^>]*>/g,""));
   sheet.innerHTML =
     line(heading(title,1), button("×", "close")) +
     html +
-    '<div id="error"></div>' +
+    '<div role="alert" id="error"></div>' +
     (submit
-      ? `<div class="actions">${again ? '<button class="soft" value="again">保存并再记</button>' : ""}<button class="primary">${action}</button></div>`
+      ? `<div class="actions">${again ? "<button class=\"soft\" value=\"again\">"+u("保存并再记", "Save + next")+"</button>" : ""}<button class="primary">${action}</button></div>`
       : "");
   sheet.onsubmit = async (e) => {
     e.preventDefault();
@@ -455,9 +562,10 @@ function modal(title, html, submit, action = "保存", again = false) {
     }
   };
   if (!dlg.open) dlg.showModal();
+  dlg.scrollTop=0;
 }
 const amount = (v) =>
-  field("amount", "金额", v, 'required inputmode="decimal" placeholder="0.00"');
+  field("amount", u("金额", "Amount"), v, 'required inputmode="decimal" placeholder="0.00"');
 const add = async (p) => {
   await api("add", p);
   dlg.close();
@@ -466,9 +574,10 @@ const add = async (p) => {
       acct(p.account)?.category ||
       (p.category && coins.includes(p.category) && p.category) ||
       state.currency,
+    day:"",
     month: p.day?.slice(0, 7) || state.month,
   });
-  toast("已保存");
+  toast(u("已保存", "Saved"));
 };
 function entry(kind = "expense", r = {}) {
   if (!data.accounts.length) return account();
@@ -480,7 +589,7 @@ function entry(kind = "expense", r = {}) {
     r.account ||
     data.accounts.find((x) => x.category === state.currency)?.id ||
     data.accounts[0].id;
-  let c = r.category || (kind === "income" ? "工资" : "餐饮");
+  let c = r.category || (kind === "income" ? u("工资", "Salary") : u("餐饮", "Food"));
   const form =
     (normal
       ? '<div class="chips">' +
@@ -493,40 +602,40 @@ function entry(kind = "expense", r = {}) {
       : "") +
     amount(r.value || "") +
     (refund
-      ? "<p>退回 " + esc(acct(a).note) + " · " + esc(c) + "</p>"
-      : select("account", "账户", names(), a)) +
+      ? "<p>"+u("退回 ", "Return to ") + esc(acct(a).note) + " · " + esc(c) + "</p>"
+      : select("account", u("账户", "Wallets"), names(), a)) +
     (transfer
       ? select(
           "dest",
-          "转入",
+          u("转入", "To wallet"),
           names().filter(([k]) => k !== a),
-        ) + field("received", "实际到账（同币种留空）", "", "inputmode=decimal")
+        ) + field("received", u("实际到账（同币种留空）", "Received if currencies differ"), "", "inputmode=decimal")
       : refund
         ? ""
         : '<div class="chips">' +
           cats
-            .map((k, i) => button(k, "cat:" + i, k === c ? "selected" : ""))
+            .map((k, i) => button(icon(i)+k, "cat:" + i, k === c ? "selected" : ""))
             .join("") +
           "</div>" +
-          field("category", "分类 · 可修改", c, "required maxlength=24")) +
+          field("category", u("分类", "Category"), c, "required maxlength=24")) +
     '<div class="flex">' +
     field(
       "day",
-      kind === "rule" ? "首次扣款日" : "日期",
+      kind === "rule" ? u("首次扣款日", "First due date") : u("日期", "Date"),
       r.day || today(),
       "required type=date",
     ) +
-    field("note", "备注", r.memo || "", "maxlength=300") +
+    field("note", u("备注", "Note"), r.memo || "", "maxlength=300") +
     "</div>" +
     (kind === "rule"
       ? ""
-      : '<label class="attach"><span id="picname">＋ 附加图片　·　可选</span><input type="file" id="photo" aria-label="附图" name="photo" accept="image/png,image/jpeg"></label>');
+      : "<label class=\"attach\"><span id=\"picname\">"+u("＋ 附加图片", "＋ Add image")+"</span>"+u("<input type=\"file\" id=\"photo\" aria-label=\"附图\" name=\"photo\" accept=\"image/png,image/jpeg\">", "<input type=\"file\" id=\"photo\" aria-label=\"Image\" name=\"photo\" accept=\"image/png,image/jpeg\">")+"</label>");
   modal(
-    kind === "rule" ? "每月支出" : refund ? "原单退款" : "记一笔",
+    kind === "rule" ? u("每月支出", "Monthly bill") : refund ? u("原单退款", "Refund") : u("记一笔", "Add"),
     form,
     async (p, again) => {
       if (p.photo?.size) {
-        if (p.photo.size > 512000) throw Error("图片请小于 500 KB");
+        if (p.photo.size > 512000) throw Error(u("图片请小于 500 KB", "Choose an image under 500 KB."));
         p.pic = await new Promise((resolve, reject) => {
           let f = new FileReader();
           f.onload = () => resolve(f.result);
@@ -537,14 +646,14 @@ function entry(kind = "expense", r = {}) {
       delete p.photo;
       Object.assign(p, { kind, id });
       if (transfer) {
-        p.category = "转账";
-        if (!p.dest) throw Error("请先创建另一个账户并选择转入账户");
+        p.category = u("转账", "Transfer");
+        if (!p.dest) throw Error(u("请先创建另一个账户并选择转入账户", "Create and select another wallet."));
       }
       if (refund) Object.assign(p, { link: r.id, account: a, category: c });
       await add(p);
       if (again) entry(kind, p);
     },
-    "保存",
+    u("保存", "Save"),
     normal && !transfer,
   );
   if (transfer)
@@ -552,46 +661,85 @@ function entry(kind = "expense", r = {}) {
       ($("#dest").innerHTML = opt(
         names().filter(([k]) => k !== e.target.value),
       ));
+  if ($("#category")) $("#category").oninput = () => {
+    sheet.querySelectorAll('[data-a^="cat:"]').forEach(el=>{
+      const active=el.textContent===$("#category").value;
+      el.classList.toggle("selected",active);
+      el.setAttribute("aria-pressed",String(active));
+    });
+  };
   if ($("#photo"))
     $("#photo").onchange = (e) =>
-      ($("#picname").textContent = e.target.files[0]?.name || "＋ 附加图片");
+      ($("#picname").textContent = e.target.files[0]?.name || u("＋ 附加图片", "＋ Add image"));
   $("#amount").focus();
 }
 function account() {
   modal(
-    "新建账户",
-    field("note", "名称", "", "required maxlength=30") +
-      select("category", "币种", coins, state.currency) +
-      field("amount", "期初余额", "0", "required inputmode=decimal"),
+    u("新建账户", "New wallet"),
+    field("note", u("名称", "Name"), "", "required maxlength=30") +
+      select("category", u("币种", "Currency"), coins, state.currency) +
+      field("amount", u("期初余额", "Opening balance"), "0", "required inputmode=decimal"),
     (p) => add({ ...p, kind: "account" }),
   );
 }
 async function act(raw) {
   const [a, v] = raw.split(":"),
     rule = data.rules.find((r) => r.id === v);
+  if(a==="language"){language(!english);await persist();return refresh();}
   if (a === "sync") return syncPanel(await api("sync"));
   if (a === "connect") return syncPanel(await api("sync"), true);
   if (a === "lock") return syncRequest({op:"lock",confirm:true});
   if (a === "manual" || a === "automatic") return syncRequest({op:"auto",auto:a==="automatic",confirm:true});
   if (a === "pull" || a === "disconnect") {
-    if(a === "disconnect" && !confirm("关闭同步并清除本次解锁？两端账目保留，设备权限需另行撤销。")) return;
+    if(a === "disconnect" && !confirm(u("关闭同步并清除本次解锁？两端账目保留，设备权限需另行撤销。", "Turn off sync and lock? Both ledgers stay intact. Revoke access separately."))) return;
     return syncRequest({op:a==="pull"?"run":"off",confirm:true});
   }
   if (a === "close") dlg.close();
   if (a === "page") {
-    if (v === "2") return entry();
+    if (v === "2") return entry("expense",page===0 && state.day?{day:state.day}:{});
     page = +v;
+    if(page===1)anchor=state.day || (state.month===today().slice(0,7)?today():state.month+"-01");
     return change({});
   }
+  if (a==="calendar") {
+    calendarOpen=!calendarOpen;
+    $(".calendar").classList.toggle("open",calendarOpen);
+    $(".calToggle").setAttribute("aria-expanded",String(calendarOpen));
+    if(calendarOpen) $(".calendar").scrollIntoView({block:"nearest"});
+    return;
+  }
+  if(a==="day"){
+    calendarOpen=false;
+    return change({day:v===state.day?"":v});
+  }
+  if(a==="range"){ range=v; return change({}); }
+  if(a==="series"){
+    series=v;
+    $(".ranges").remove();
+    $(".report").outerHTML=stats();
+    bindTrend();
+    document.querySelector('[data-a="series:'+v+'"]').focus({preventScroll:true});
+    return;
+  }
+  if(a==="now"){ anchor=today();return change({month:anchor.slice(0,7)}); }
   if (a === "prev" || a === "next") {
+    if(page===1 && range==="week"){
+      anchor=shift(anchor,a==="prev"?-7:7);
+      return change({month:anchor.slice(0,7)});
+    }
+
     let d = new Date(state.month + "-01T12:00:00");
-    d.setMonth(d.getMonth() + (a === "prev" ? -1 : 1));
+    d.setMonth(d.getMonth() + (a === "prev" ? -1 : 1)*(page===1 && range==="year"?12:1));
     return change({
       month: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"),
     });
   }
   if (a === "back" || a === "forward")
     return change({ offset: state.offset + (a === "back" ? -50 : 50) });
+  if (a === "wallet") {
+    page=0;
+    return change({q:"",kind:"",account:v,currency:acct(v).category,day:""});
+  }
   if (a === "account") account();
   if(a==="skin"||a==="face"){
     if (a==="face" ? face===+v : skin===families[+v]) return;
@@ -601,13 +749,16 @@ async function act(raw) {
     $("#appearance").innerHTML=appearance();
     return;
   }
-  if (a === "kind")
+  if (a === "kind") {
+    const photos=$("#photo")?.files;
     entry(v, {
       value: $("#amount").value,
       account: $("#account").value,
       day: $("#day").value,
       memo: $("#note").value,
     });
+    if(photos?.length){$("#photo").files=photos;$("#photo").onchange({target:$("#photo")});}
+  }
   if (a === "cat") {
     $("#category").value = cats[v];
     sheet
@@ -626,32 +777,32 @@ async function act(raw) {
           category: state.currency,
           confirm: true,
         }),
-      "确认设置预算",
+      u("确认设置预算", "Set budget"),
     );
   if (a === "search")
     modal(
-      "搜索与筛选",
-      field("q", "本月备注或分类", state.q) +
+      u("搜索与筛选", "Filter"),
+      field("q", u("本月备注或分类", "Note or category"), state.q) +
         select(
           "kind",
-          "类型",
-          [["", "全部"], ...Object.entries(kinds).slice(0, 4)],
+          u("类型", "Type"),
+          [["", u("全部", "All")], ...Object.entries(kinds).slice(0, 4)],
           state.kind,
         ) +
-        select("account", "账户", [["", "全部"], ...names()], state.account) +
-        button("清除筛选", "clear"),
+        select("account", u("账户", "Wallets"), [["", u("全部", "All")], ...names()], state.account) +
+        button(u("清除筛选", "Clear filters"), "clear"),
       (p) => {
         dlg.close();
         return change(p);
       },
-      "查看结果",
+      u("查看结果", "Show results"),
     );
   if (a === "clear") {
     dlg.close();
-    return change({ q: "", account: "", kind: "" });
+    return change({ q: "", account: "", kind: "", day:"" });
   }
   if (a === "rule") entry("rule");
-  if (a === "pay" && confirm(rule.due + " 记入支出 " + fmt(rule.amount) + "？"))
+  if (a === "pay" && confirm(rule.due + u(" 记入支出 ", " Post expense ") + fmt(rule.amount) + "？"))
     await add({
       kind: "expense",
       day: rule.due,
@@ -667,12 +818,12 @@ async function act(raw) {
       kinds[r.kind] + " · <span class=money>" + fmt(r.amount)+"</span>",
       `<p>${r.day} · ${esc(r.category)} · ${esc(acct(r.account).note)}</p><p>${esc(r.note)}</p>` +
         (r.dest
-          ? `<p class="money">到账 ${esc(acct(r.dest).note)}　${acct(r.dest).category} ${fmt(r.received)}</p>`
+          ? `<p class="money">${u("到账", "Received")} ${esc(acct(r.dest).note)}　${acct(r.dest).category} ${fmt(r.received)}</p>`
           : "") +
-        (r.pic ? `<img src="${esc(r.pic)}" alt="附件">` : "") +
+        (r.pic ? `<img src="${esc(r.pic)}" alt="${u("附件", "Attachment")}">` : "") +
         '<div class="actions">' +
-        button("撤销此笔", "stop:" + v, "warn") +
-        (r.kind === "expense" ? button("退款", "refund:" + v, "primary") : "") +
+        button(u("撤销此笔", "Reverse entry"), "stop:" + v, "warn") +
+        (r.kind === "expense" ? button(u("退款", "Refund"), "refund:" + v, "primary") : "") +
         "</div>",
     );
   }
@@ -684,7 +835,7 @@ async function act(raw) {
     const r = rule || (await api("detail", { id: v }));
     if (
       confirm(
-        (rule ? "停止周期账单" : "确认撤销") +
+        (rule ? u("停止周期账单", "Stop bill") : u("确认撤销", "Confirm reversal")) +
           " " +
           r.day +
           " " +
@@ -699,13 +850,13 @@ async function act(raw) {
   if (a === "history" || a === "pending") {
     const items = (await api(a)).items;
     modal(
-      a === "history" ? "最近 100 项变更" : "待审批建议",
+      a === "history" ? u("最近 100 项变更", "Last 100 changes") : u("待审批建议", "Suggestions"),
       items
         .map(
           (r) =>
-            `<p>${r.day} · ${kinds[r.kind]} · ${esc(r.category)} · ${esc(acct(r.account)?.category)} ${fmt(r.amount)}<br>${esc(acct(r.account)?.note)} ${esc(r.note)}<small>${esc(r.origin)} · ${esc(r.stamp)}<br>${esc(r.id)} ${esc(r.link)}</small>${a === "pending" ? button("拒绝", "reject:" + r.id) + button("确认入账", "approve:" + r.id, "primary") : ""}</p>`,
+            `<p>${r.day} · ${kinds[r.kind]} · ${esc(r.category)} · ${esc(acct(r.account)?.category)} ${fmt(r.amount)}<br>${esc(acct(r.account)?.note)} ${esc(r.note)}<small>${esc(r.origin)} · ${esc(r.stamp)}<br>${esc(r.id)} ${esc(r.link)}</small>${a === "pending" ? button(u("拒绝", "Reject"), "reject:" + r.id) + button(u("确认入账", "Approve"), "approve:" + r.id, "primary") : ""}</p>`,
         )
-        .join("") || "<p>暂无记录</p>",
+        .join("") || "<p>"+u("暂无记录", "No entries")+"</p>",
     );
   }
   if (a === "approve" || a === "reject") {
@@ -715,7 +866,7 @@ async function act(raw) {
   }
   if (
     a === "export" &&
-    confirm("导出所有账户、流水和原始附件为明文文件？请仅保存到安全位置。")
+    confirm(u("导出所有账户、流水和原始附件为明文文件？请仅保存到安全位置。", "Export all wallets, entries and images unencrypted? Save privately."))
   ) {
     const out = await api("export", { format: v }),
       link = document.createElement("a");
@@ -726,23 +877,23 @@ async function act(raw) {
   }
   if (a === "import" || a === "template") {
     modal(
-      a === "template" ? "通用模板 · 无校验码" : "恢复备份",
+      a === "template" ? u("通用模板 · 无校验码", "Unverified template") : u("恢复备份", "Restore backup"),
       '<input type="file" name="file" required accept=".csv,.json">',
       async (p) => {
         const args = { data: await p.file.text(), template: a === "template" },
           r = await api("preview", args);
         if (
           confirm(
-            "将新增 " + r.added + " 条，跳过 " + r.skipped + " 条。确认合并？",
+            u("将新增 ", "Add ") + r.added + u(" 条，跳过 ", " , skip ") + r.skipped + u(" 条。确认合并？", " . Merge?"),
           )
         ) {
           await api("import", { ...args, confirm: true });
           dlg.close();
           await refresh();
-          toast("已导入");
+          toast(u("已导入", "Imported"));
         }
       },
-      "检查文件",
+      u("检查文件", "Check file"),
     );
   }
 }
@@ -752,5 +903,5 @@ document.addEventListener("click", (e) => {
 });
 api("appearance").then(({value})=>{
  if(value){skin=families[+value[0]]; dark=value[1]==="1"; face=+value[2];}
- theme();pulse();return refresh();
+ language(value?.[3]==="e");theme();pulse();return refresh();
 }).catch(fail);

@@ -77,12 +77,22 @@ public class Test {
                   "pic",
                   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
       l.call("add", e);
+      JSONObject zoom = l.call("view", j("month","2026-01","currency","SGD","day","2026-01-02"));
+      check(zoom.getJSONArray("rows").length() == 0 && zoom.getString("spent").equals("1003"));
+      reject(() -> l.call("view", j("month","2026-01","currency","SGD","day","2026-02-01")));
       check(!l.call("add", e).getBoolean("added"));
       reject(() -> l.call("add", add("e", "expense", "a", "餐饮", "10.04")));
       reject(() -> l.call("add", add("n", "expense", "a", "餐饮", "-9")));
       reject(() -> l.call("add", add("n", "expense", "missing", "餐饮", "9")));
       l.call("add", add("i", "income", "a", "工资", "15"));
       l.call("add", add("f", "refund", "a", "餐饮", "4.02").put("link", "e"));
+      JSONObject weekly = l.call("view", j("month","2026-02","currency","SGD","period","week","anchor","2026-02-01"));
+      check(weekly.getString("start").equals("2026-01-26"));
+      check(weekly.getString("spent").equals("601"));
+      check(weekly.getJSONObject("earnings").getString("2026-01-31").equals("1500"));
+      check(weekly.getJSONObject("sources").getString("工资").equals("1500"));
+      check(l.call("view",j("month","2026-04","currency","SGD","period","year"))
+          .getJSONObject("days").getString("2026-01").equals("601"));
       reject(() -> l.call("add", add("x", "refund", "a", "餐饮", "6.02").put("link", "e")));
       reject(() -> l.call("add", add("x", "refund", "c", "餐饮", "1").put("link", "e")));
       reject(() -> l.call("add", undo("e")));

@@ -36,6 +36,7 @@ public class Main extends Activity {
   Ledger ledger;
   SharedPreferences prefs;
   FrameLayout root, stage;
+  private View foot;
   LinearLayout main, head;
   ScrollView scroll;
   final NavBar nav = new NavBar(this);
@@ -305,6 +306,8 @@ public class Main extends Activity {
     root = new FrameLayout(this);
     stage = new FrameLayout(this);
     root.addView(stage, -1, -1);
+    foot = new View(this);
+    root.addView(foot, new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM));
     nav.attach(root);
     edgeToEdge(getWindow());
     root.setOnApplyWindowInsetsListener(
@@ -495,6 +498,7 @@ public class Main extends Activity {
     heroInk = skin == 0 ? Color.WHITE : ink;
     heroMuted = skin == 0 ? color("c9e6dd") : muted;
     root.setBackgroundColor(bg);
+    foot.setBackgroundColor(bg & 0xffffff | 0xf0000000);
     bars(getWindow());
     // Layout and ledger refreshes do not change appearance.
     if (prefs.getBoolean("auto", false) == auto && prefs.getBoolean("dark", false) == dark
@@ -532,6 +536,9 @@ public class Main extends Activity {
     main.setPadding(side + insetLeft, dp(4), side + insetRight,
         insetBottom + (bar ? dp(104) : keyboard + dp(28)));
     nav.fit(insetLeft, insetRight, insetBottom);
+    // Three system buttons are hard to read over moving text. A gesture line is not.
+    foot.getLayoutParams().height = insetBottom < dp(32) ? 0 : insetBottom;
+    foot.requestLayout();
   }
 
   LinearLayout box(LinearLayout parent, boolean horizontal) {

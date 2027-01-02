@@ -9,12 +9,6 @@ on:
       - 'core/**'
       - 'tests/system/**'
       - .github/workflows/android-device.yml
-  push:
-    branches: ['claude/**']
-    paths:
-      - 'android/**'
-      - 'tests/system/**'
-      - .github/workflows/android-device.yml
   workflow_dispatch:
 
 permissions:

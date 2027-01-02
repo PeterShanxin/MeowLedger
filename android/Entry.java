@@ -140,7 +140,9 @@ final class Entry {
             ? a.nearDay(LocalDate.parse(day)) : a.shortDay(LocalDate.parse(day)), this::chooseDay);
     date.setContentDescription(a.u("日期 ", "Date ") + day);
     if (!rule) {
-      a.photoBtn = a.chip(options, Look.PICTURE, a.photo.isEmpty() ? a.u("图片", "Image") : a.u("移除图片", "Remove image"), () -> {
+      a.photoBtn = a.chip(options, Look.PICTURE, a.loadingPhoto ? a.u("读取中…", "Loading…")
+          : a.photo.isEmpty() ? a.u("图片", "Image") : a.u("移除图片", "Remove image"), () -> {
+        if (a.loadingPhoto) return;
         if (a.photo.isEmpty()) a.open(11, "image/*");
         else {
           a.photo = "";

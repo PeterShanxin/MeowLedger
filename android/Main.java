@@ -1034,10 +1034,14 @@ public class Main extends Activity {
           return out;
         },
         out -> {
-          if (n == serial) {
-            data = out;
-            draw();
-          }
+          if (n != serial) return;
+          data = out;
+          // A restored book may hold none of the chosen currency, and then no page could show it.
+          JSONObject held = out.optJSONObject("totals");
+          if (held.length() > 0 && !held.has(currency)) {
+            currency = s(list("accounts").get(0), "category");
+            refresh();
+          } else draw();
         });
   }
 
@@ -1408,10 +1412,11 @@ public class Main extends Activity {
     super.onActivityResult(code, status, intent);
     if (status != RESULT_OK || intent == null || intent.getData() == null) return;
     Uri uri = intent.getData();
-    if (code == 11 && photoBtn != null) {
-      TextView target = photoBtn;
+    if (code == 11 && photoBtn != null && form != null) {
+      // The button is rebuilt whenever the form changes, so the draft itself owns the picture.
+      Entry draft = form;
       loadingPhoto = true;
-      target.setText(u("读取中…", "Loading…"));
+      photoBtn.setText(u("读取中…", "Loading…"));
       async(
           () -> {
             byte[] bytes = read(uri, 512000);
@@ -1422,11 +1427,10 @@ public class Main extends Activity {
                 "pic", "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes));
           },
           r -> {
-            if (photoBtn == target) {
-              loadingPhoto = false;
-              photo = s(r, "pic");
-              target.setText(u("移除图片", "Remove image"));
-            }
+            if (form != draft) return;
+            loadingPhoto = false;
+            photo = s(r, "pic");
+            photoBtn.setText(u("移除图片", "Remove image"));
           });
     } else if (code == 12 && exportFormat != null) {
       async(

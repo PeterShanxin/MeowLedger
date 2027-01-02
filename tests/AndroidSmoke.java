@@ -187,6 +187,63 @@ public class AndroidSmoke {
     }
   }
 
+  /** A restored book can hold only a currency the phone did not guess. */
+  @Test
+  public void showsTheCurrencyTheBookHolds() throws Exception {
+    android.content.Context context = RuntimeEnvironment.getApplication();
+    Store store = new Store(context);
+    Ledger book = new Ledger(store);
+    book.call("add", Main.json("kind", "account", "id", "only", "note", "旧钱包", "category", "MYR", "amount", "12"));
+    store.db.close();
+    context.getSharedPreferences("ui", 0).edit().putString("currency", "USD").commit();
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      idle();
+      assertEquals("MYR", app.currency);
+      tap("记一笔");
+      keys("2");
+      tap("保存");
+      assertEquals("200", app.data.getString("spent"));
+    }
+  }
+
+  /** Choosing a category redraws the form. The picture still on its way must reach the draft. */
+  @Test
+  public void pictureSurvivesARedrawnForm() throws Exception {
+    Robolectric.setupContentProvider(Pictures.class, "qa.pictures");
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      begin("QA-A");
+      tap("记一笔");
+      keys("4");
+      CountDownLatch slow = new CountDownLatch(1);
+      app.worker.submit(() -> slow.await(20, TimeUnit.SECONDS));
+      android.net.Uri picture = android.net.Uri.parse("content://qa.pictures/receipt");
+      Shadows.shadowOf(app.getContentResolver()).registerInputStream(picture,
+          new java.io.ByteArrayInputStream(new byte[] {(byte) 0x89, 'P', 'N', 'G', 0, 0, 0, 0, 0, 0}));
+      app.onActivityResult(11, android.app.Activity.RESULT_OK, new android.content.Intent().setData(picture));
+      get("读取中…");
+      get("交通").performClick();
+      get("读取中…");
+      slow.countDown();
+      idle();
+      assertFalse(app.loadingPhoto);
+      get("移除图片");
+      tap("保存");
+      // Lists carry the length of a picture, not the picture.
+      assertEquals("38", app.list("rows").get(0).getString("pic"));
+    }
+  }
+
+  public static final class Pictures extends android.content.ContentProvider {
+    @Override public boolean onCreate() { return true; }
+    @Override public String getType(android.net.Uri uri) { return "image/png"; }
+    @Override public android.database.Cursor query(android.net.Uri u, String[] p, String s, String[] a, String o) { return null; }
+    @Override public android.net.Uri insert(android.net.Uri u, android.content.ContentValues v) { return null; }
+    @Override public int delete(android.net.Uri u, String s, String[] a) { return 0; }
+    @Override public int update(android.net.Uri u, android.content.ContentValues v, String s, String[] a) { return 0; }
+  }
+
   @Test
   public void createRecordAndRefund() throws Exception {
     try (var controller = Robolectric.buildActivity(Main.class).setup()) {

@@ -185,7 +185,8 @@ final class Look {
   /** The system animator setting scales every duration here, including to zero. */
   static void enter(View v, float x, float y) {
     if (!ValueAnimator.areAnimatorsEnabled()) return;
-    v.setAlpha(0);
+    // Start half visible. From nothing, a slow phone shows an empty page first.
+    v.setAlpha(.5f);
     v.setTranslationX(x);
     v.setTranslationY(y);
     v.animate().alpha(1).translationX(0).translationY(0).setDuration(220).setInterpolator(EASE).start();

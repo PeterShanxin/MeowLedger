@@ -204,7 +204,7 @@ function row(r) {
           ? allCategories.indexOf(r.category)%8
           : 7;
   const time = new Date(r.stamp);
-  const clock = isNaN(time) ? "" : time.toTimeString().slice(0,5);
+  const clock = isNaN(time) || r.dateOnly ? "" : time.toTimeString().slice(0,5);
   const walletTransfer = r.kind === "transfer" && state.account;
   const incoming = walletTransfer && r.dest === state.account;
   const plus = ["income", "refund"].includes(r.kind);
@@ -528,6 +528,7 @@ async function refresh() {
         ? card(
             '<div class="empty">' + art(3) + "<b>"+u("从一个账户开始", "Start with a wallet")+"</b>" +
               button(u("新建账户", "New wallet"), "account", "primary") +
+              button(u("导入账单","Import entries"),"import","link") +
               "</div>",
           )
         : '<div class="spread"><aside>'+hero()+calendar()+'</aside>'+bills()+'</div>'
@@ -585,21 +586,26 @@ function modal(title, html, submit, action = u("保存", "Save"), again = false)
     (submit
       ? `<div class="actions">${again ? "<button class=\"soft\" value=\"again\">"+u("保存并再记", "Save + next")+"</button>" : ""}<button class="primary">${action}</button></div>`
       : "");
-  sheet.onsubmit = async (e) => {
+  // Each modal owns its request state. Reopening uses a different handler even for the same form.
+  let busy = false;
+  const current = () => dlg.open && sheet.onsubmit === onSubmit;
+  async function onSubmit(e) {
     e.preventDefault();
-    if (sheet.busy) return;
-    sheet.busy = true;
+    if (busy) return;
+    busy = true;
     try {
       await submit(
         Object.fromEntries(new FormData(sheet)),
         e.submitter?.value === "again",
+        current,
       );
     } catch (err) {
-      fail(err);
+      if (current()) fail(err);
     } finally {
-      sheet.busy = false;
+      busy = false;
     }
-  };
+  }
+  sheet.onsubmit = onSubmit;
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop=0;
 }
@@ -921,27 +927,83 @@ async function act(raw) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 15000);
   }
-  if (a === "import" || a === "template") {
-    modal(
-      a === "template" ? u("通用模板 · 无校验码", "Unverified template") : u("恢复备份", "Restore backup"),
-      '<input type="file" name="file" required accept=".csv,.json">',
-      async (p) => {
-        const args = { data: await p.file.text(), template: a === "template" },
-          r = await api("preview", args);
-        if (
-          confirm(
-            u("将新增 ", "Add ") + r.added + u(" 条，跳过 ", " , skip ") + r.skipped + u(" 条。确认合并？", " . Merge?"),
-          )
-        ) {
-          await api("import", { ...args, confirm: true });
-          dlg.close();
-          await refresh();
-          toast(u("已导入", "Imported"));
-        }
-      },
-      u("检查文件", "Check file"),
-    );
+  if (a === "import" || a === "template") importFile(a === "template");
+}
+// File contents stay in the current modal until dismissal. Only the loopback
+// ledger sees the bytes. Never persist a selected file or put it in a URL.
+function importFile(template) {
+  const settings = template ? "" :
+    select("currency",u("账本币种","Ledger currency"),coins,state.currency)+
+    '<details><summary>'+u("日期与时区","Dates and time zone")+'</summary>'+
+    select("zone",u("时区","Time zone"),importZones(),"Asia/Singapore")+
+    select("dateFormat",u("表格日期","Table dates"),["yyyy-MM-dd","dd/MM/yyyy","MM/dd/yyyy","yyyy/MM/dd"],"yyyy-MM-dd")+
+    '</details>';
+  modal(template ? u("通用模板 · 无校验码","Unverified template") : u("导入账单","Import entries"),
+    '<label>'+ (template?"CSV":"ZIP · XLS · CSV · JSON")+
+    '<input type="file" name="file" required accept="'+(template?".csv":".zip,.xls,.csv,.json")+'"></label>'+settings,
+    async ({file,...options},again,current) => {
+      if(file.size>24*1024*1024)throw Error(u("文件超过 24 MiB","File over 24 MiB"));
+      const encoded=await new Promise((ok,no)=>{
+        const reader=new FileReader();
+        reader.onload=()=>ok(reader.result.split(",")[1]);
+        reader.onerror=()=>no(Error(u("无法读取文件","Cannot read file")));
+        reader.readAsDataURL(file);
+      });
+      if(current())await importPreview({...options,file:encoded,en:english,template},current);
+    },u("检查文件","Check file"));
+}
+function importZones(){
+  return [...new Set(["Asia/Singapore","Asia/Shanghai","Asia/Kuala_Lumpur","UTC",
+    Intl.DateTimeFormat().resolvedOptions().timeZone,...(Intl.supportedValuesOf?.("timeZone")||[])])];
+}
+async function importPreview(args,current) {
+  const r=await api("preview",args);
+  if(!current())return;
+  if(r.headers) {
+    const labels={day:u("日期","Date"),category:u("分类","Category"),amount:u("金额","Amount"),
+      kind:u("类型 · 留空时负数为支出","Type · omit for signed amounts"),note:u("备注","Note"),
+      account:u("账户","Wallet"),currency:u("币种","Currency")};
+    const options=r.headers.map((name,i)=>[String(i),(i+1)+" · "+name]);
+    modal(u("匹配表格列","Map columns"),Object.entries(labels).map(([k,label])=>
+      select(k,label,[["-1",["day","amount","category"].includes(k)?u("请选择","Choose"):"—"],...options],"-1")).join(""),
+      async (selected,again,active)=>importPreview({...args,mapping:Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,Number(v)]))},active),
+      u("预览","Preview"));
+    return;
   }
+  if(!r.migration){
+    if(confirm(u("将新增 ","Add ")+r.added+u(" 条，跳过 "," , skip ")+r.skipped+u(" 条。确认合并？"," . Merge?"))){
+      await api("import",{...args,confirm:true});if(current())dlg.close();await refresh();toast(u("已导入","Imported"));
+    }
+    return;
+  }
+  const overlap=r.overlaps>0, blocked=r.changed>0;
+  const field=(label,v)=>metric(label,esc(v));
+  let body='<div class="importPreview"><strong>'+esc(r.format)+'　'+r.count+u(" 笔"," entries")+'</strong>'+
+    '<p>'+esc(r.first)+' – '+esc(r.last)+'<br>'+esc(r.currency)+' · '+esc(r.zone)+'</p>'+
+    field(u("支出","Expenses"),fmt(r.expense))+field(u("收入","Income"),fmt(r.income))+
+    field(u("确定新增","New"),r.added-r.overlaps)+field(u("已导入","Already imported"),r.skipped);
+  if(r.missing)body+=field(u("原图缺失","Missing photos"),r.missing);
+  if(r.repeats)body+=field(u("同内容记录 · 保留","Repeated rows kept"),r.repeats);
+  if(r.format==="XLS")body+='<p>'+u("仅含日期。另有完整 ZIP 时建议先导入 ZIP。","Dates only. Import the full ZIP first if available.")+'</p>';
+  if(blocked)body+=field(u("原记录有变动 · 请核对","Source changes · review first"),r.changed);
+  else if(overlap)body+=field(u("可能重叠","Possible matches"),r.overlaps)+
+    '<label>'+u("按日期、收支、金额、分类和备注核对","Matched date, type, amount, category and note")+
+    '<select name="choice" required>'+opt([["",u("请选择","Choose")]],"")+
+    [["match",u("合并重叠 · 新增 ","Match · add ")+(r.added-r.overlaps)],
+      ["keep",u("全部保留 · 新增 ","Keep both · add ")+r.added]].map(([key,label])=>
+      '<option value="'+key+'"'+(r.unavailable===key?' disabled':'')+'>'+
+      esc(label+(r.unavailable===key?' · '+r.reason:''))+'</option>').join("")+'</select></label>';
+  if(r.unsupported)body+='<label><input type="checkbox" name="partial" required>'+u("仅导入流水，跳过 ","Entries only. Skip ")+esc(r.unsupported)+'</label>';
+  const noAction=blocked || r.added===0;
+  if(noAction)body+=button(u("完成","Done"),"close","primary");
+  modal(u("导入预览","Import preview"),body+'</div>',noAction?null:async (selected,again,active)=>{
+    const done=await api("import",{...args,choice:selected.choice,partial:!!selected.partial,preview:r.preview,confirm:true});
+    if(active()){
+      dlg.close();page=0;
+      await change({month:r.last.slice(0,7),currency:r.currency,q:"",account:"",kind:"",day:""});
+    }else await refresh();
+    toast(u("已新增 ","Added ")+done.added+u(" 笔"," entries"));
+  },u("确认导入","Import"));
 }
 document.addEventListener("click", (e) => {
   let b = e.target.closest("[data-a]");

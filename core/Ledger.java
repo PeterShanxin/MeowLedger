@@ -19,6 +19,7 @@ public final class Ledger {
   }
 
   final Store db;
+  final boolean migrationLinks;
   static final String F =
       "id,kind,day,account,dest,category,amount,received,note,link,pic,stamp,origin";
   static final String[] fields = F.split(",");
@@ -35,6 +36,7 @@ public final class Ledger {
 
   Ledger(Store db, boolean initialize) throws Exception {
     this.db = db;
+    migrationLinks = initialize;
     if (!initialize) return;
     db.run(
         "CREATE TABLE IF NOT EXISTS records(id TEXT PRIMARY KEY,kind TEXT,day TEXT,account"
@@ -44,6 +46,7 @@ public final class Ledger {
     db.run("CREATE INDEX IF NOT EXISTS links ON records(link,kind)");
     db.run("CREATE INDEX IF NOT EXISTS kinds ON records(kind,account)");
     db.run("CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY,body TEXT)");
+    Migration.schema(db);
     // Keep network state out of paw/1. The trigger covers imports and approved proposals too.
     db.run("CREATE TABLE IF NOT EXISTS sync_state(vault TEXT PRIMARY KEY,endpoint TEXT,n INTEGER,"+
         "tip TEXT,enabled INTEGER,problem TEXT,incoming TEXT,seed INTEGER)");
@@ -70,14 +73,15 @@ public final class Ledger {
   }
 
   // Leave room for reversing entries even near the preview's portable backup limit.
-  void reserve(String[] r) throws Exception {
+  static long backupSize(String[] r) throws Exception {
     String json = obj(r).toString();
-    long size =
-        1L
-            + Math.max(
-                json.getBytes(StandardCharsets.UTF_8).length,
-                csv(r).getBytes(StandardCharsets.UTF_8).length);
-    long total = Math.addExact(num("SELECT used FROM capacity"), size);
+    return 1L + Math.max(
+        json.getBytes(StandardCharsets.UTF_8).length,
+        csv(r).getBytes(StandardCharsets.UTF_8).length);
+  }
+
+  void reserve(String[] r) throws Exception {
+    long total = Math.addExact(num("SELECT used FROM capacity"), backupSize(r));
     check(total <= LIMIT - (r[1].equals("void") ? 0 : 512 * 1024), "已达预览版容量上限，请导出备份。此笔未保存。");
     db.run("UPDATE capacity SET used=?", "" + total);
   }
@@ -108,8 +112,11 @@ public final class Ledger {
     return (String) o;
   }
 
+  private static final java.util.regex.Pattern MONEY =
+      java.util.regex.Pattern.compile("-?(0|[1-9][0-9]{0,10})([.][0-9]{1,2})?");
+
   public static long cents(String s) {
-    check(s.matches("-?(0|[1-9][0-9]{0,10})([.][0-9]{1,2})?"), "请输入金额，最多两位小数");
+    check(MONEY.matcher(s).matches(), "请输入金额，最多两位小数");
     return new BigDecimal(s).movePointRight(2).longValueExact();
   }
 
@@ -167,7 +174,15 @@ public final class Ledger {
     return c.matches("SGD|MYR|CNY|USD|EUR|GBP|HKD|AUD|CAD|NZD|THB");
   }
 
+  private static final java.util.regex.Pattern ID = java.util.regex.Pattern.compile("[a-zA-Z0-9_-]{1,80}");
+  private static final java.util.regex.Pattern ORIGIN = java.util.regex.Pattern.compile("local|agent|template");
+
   void validate(String[] r) throws Exception {
+    validate(r, null, null, null);
+  }
+
+  private void validate(String[] r, Map<String,String> knownCurrencies,
+      LocalDate parsedDay, Instant parsedTime) throws Exception {
     String id = r[0],
         k = r[1],
         d = r[2],
@@ -178,9 +193,11 @@ public final class Ledger {
         l = r[9],
         pic = r[10];
     long v = minor(r[6]), w = minor(r[7]);
-    check(id.matches("[a-zA-Z0-9_-]{1,80}") && r[12].matches("local|agent|template"), "ID 或来源无效");
-    check(LocalDate.parse(d).toString().equals(d) && d.length() == 10, "日期无效");
-    Instant.parse(r[11]);
+    check(ID.matcher(id).matches() && ORIGIN.matcher(r[12]).matches(), "ID 或来源无效");
+    LocalDate day = parsedDay == null ? LocalDate.parse(d) : parsedDay;
+    check(day.toString().equals(d) && d.length() == 10, "日期无效");
+    if (parsedTime == null) Instant.parse(r[11]);
+    else check(parsedTime.toString().equals(r[11]), "时间无效");
     check(
         n.length() <= 300 && c.length() <= 24 && !n.contains("\0") && !c.contains("\0"), "文字过长或无效");
     if (!pic.isEmpty()) {
@@ -228,7 +245,11 @@ public final class Ledger {
       check(code(c) && a.isEmpty(), "预算币种无效");
       return;
     }
-    String cur = currency(a);
+    String cur = knownCurrencies == null ? null : knownCurrencies.get(a);
+    if (cur == null) {
+      cur = currency(a);
+      if (knownCurrencies != null) knownCurrencies.put(a, cur);
+    }
     check(isTxn(k) || k.equals("rule"), "类型无效");
     check(!c.trim().isEmpty(), "请填写分类");
     if (k.equals("transfer")) {
@@ -291,6 +312,99 @@ public final class Ledger {
       Instant.now().toString(),
       origin
     };
+  }
+
+  static final class ImportLimit extends IllegalArgumentException {
+    final boolean capacity;
+    ImportLimit(boolean capacity) {
+      super(capacity ? "备份容量不足" : "账户余额超出范围");
+      this.capacity = capacity;
+    }
+  }
+
+  // Only for new, independent income/expense rows in the current import transaction.
+  // The primary key rejects any collision. Every inserted row fires queue_record.
+  final class ImportBatch {
+    private final boolean write;
+
+    ImportBatch(boolean write) { this.write = write; }
+
+    private final Map<String,String> currencies = new HashMap<>();
+    private final Map<String,Long> values = new LinkedHashMap<>();
+    private final Inserts records = new Inserts("records(" + F + ")", fields.length);
+    private final Inserts links = new Inserts(
+        "migration_links(source,record,uuid,book,category,stamp,signature,zone)", 8);
+    private long size;
+
+    void wallet(String[] row) throws Exception {
+      // Preserve original journal order and the queue trigger's order across books.
+      if (write) {
+        records.flush();
+        insert(row, false);
+      } else {
+        // Make a prospective wallet visible only to this simulation.
+        validate(row);
+        currencies.put(row[0], row[5]);
+        values.put(row[0], minor(row[6]));
+        size = Math.addExact(size, backupSize(row));
+      }
+    }
+
+    void entry(Migration.Entry entry, String code) throws Exception {
+      String[] row = entry.row;
+      check(("expense".equals(row[1]) || "income".equals(row[1])) && row[9].isEmpty()
+          && row[10].isEmpty() && "template".equals(row[12]), "导入类型无效");
+      validate(row, currencies, entry.day, entry.posted);
+      String id = row[3];
+      check(code.equals(currencies.get(id)), "币种不匹配");
+      Long value = values.get(id);
+      if (value == null) value = num("SELECT value FROM balances WHERE id=?", id);
+      long delta = minor(row[6]);
+      try {
+        values.put(id, Math.addExact(value, "expense".equals(row[1]) ? -delta : delta));
+      } catch (ArithmeticException overflow) {
+        throw new ImportLimit(false);
+      }
+      size = Math.addExact(size, entry.backupSize());
+      if (write) records.add(row);
+    }
+
+    void link(String... fields) throws Exception { links.add(fields); }
+
+    void finish() throws Exception {
+      records.flush();
+      links.flush();
+      if (size == 0) return;
+      // On write the wallet already reserved its bytes. On preview they are part of size.
+      long used = num("SELECT used FROM capacity");
+      if (used > LIMIT - 512 * 1024 - size) throw new ImportLimit(true);
+      if (!write) return;
+      long total = Math.addExact(used, size);
+      db.run("UPDATE capacity SET used=?", "" + total);
+      for (Map.Entry<String,Long> e : values.entrySet())
+        db.run("UPDATE balances SET value=? WHERE id=?", e.getValue().toString(), e.getKey());
+    }
+
+    private final class Inserts {
+      final String prefix, tuple;
+      final List<String> bindings = new ArrayList<>();
+      int count;
+      Inserts(String table, int columns) {
+        prefix = "INSERT INTO " + table + " VALUES";
+        tuple = "(" + String.join(",", Collections.nCopies(columns, "?")) + ")";
+      }
+      void add(String[] row) throws Exception {
+        Collections.addAll(bindings, row);
+        // 64 x 13 = 832 parameters, below the older Android limit of 999.
+        if (++count == 64) flush();
+      }
+      void flush() throws Exception {
+        if (count == 0) return;
+        db.run(prefix + String.join(",", Collections.nCopies(count, tuple)), bindings.toArray(new String[0]));
+        bindings.clear();
+        count = 0;
+      }
+    }
   }
 
   boolean insert(String[] r, boolean retry) throws Exception {
@@ -419,9 +533,18 @@ public final class Ledger {
       args.add(filter);
     }
     args.add("" + offset);
-    JSONArray rows = list(
-        "SELECT " + lite + search + " ORDER BY day DESC,rowid DESC LIMIT 50 OFFSET ?",
-        args.toArray(new String[0]));
+    // A subsequently matched ZIP supplies the original instant for a date-only
+    // spreadsheet without rewriting the immutable, possibly synced journal.
+    String matched = migrationLinks
+        ? "CASE WHEN substr(r.id,1,3)='mt_' THEN (SELECT m.stamp FROM migration_links m"
+            + " WHERE m.record=r.id AND m.uuid!='' LIMIT 1) END"
+        : "NULL";
+    JSONArray rows = new JSONArray();
+    for (String[] r : db.query("SELECT " + lite + "," + matched + " AS matched" + search
+        + " ORDER BY day DESC,julianday(coalesce(matched,stamp)) DESC,rowid DESC LIMIT 50 OFFSET ?",
+        args.toArray(new String[0]))) {
+      rows.put(present(r, r[fields.length]));
+    }
     out.put("rows", rows);
     JSONArray rules = new JSONArray();
     String paid = "EXISTS(SELECT 1 FROM records e WHERE e.link=r.id AND e.kind='expense'"
@@ -439,6 +562,15 @@ public final class Ledger {
     return out.put("rules", rules);
   }
 
+  JSONObject present(String[] row, String matched) throws Exception {
+    JSONObject item = obj(row);
+    if (row[0].startsWith("mt_") && "template".equals(row[12])) {
+      if (matched == null || matched.isEmpty()) item.put("dateOnly", true);
+      else item.put("stamp", matched);
+    }
+    return item;
+  }
+
   static String csv(String[] values) {
     StringBuilder line = new StringBuilder();
     for (String s : values) {
@@ -449,6 +581,10 @@ public final class Ledger {
   }
 
   static List<String[]> parse(String input) {
+    return parse(input,Integer.MAX_VALUE,Integer.MAX_VALUE);
+  }
+
+  static List<String[]> parse(String input,int limit,int columns) {
     List<String[]> rows = new ArrayList<>();
     ArrayList<String> a = new ArrayList<>();
     StringBuilder cell = new StringBuilder();
@@ -467,6 +603,7 @@ public final class Ledger {
           }
         } else cell.append(c);
       } else if (c == ',' || c == '\n' || c == '\r') {
+        check(a.size()<columns && rows.size()<limit,"表格过大");
         a.add(cell.toString());
         cell.setLength(0);
         closed = false;
@@ -573,11 +710,26 @@ public final class Ledger {
 
   Runnable committed = () -> {};
 
-  public synchronized JSONObject call(String op, JSONObject p) throws Exception {
+  public JSONObject call(String op, JSONObject p) throws Exception {
+    return call(op,p,null);
+  }
+
+  // Android can pass bounded bytes directly without a second Base64 copy.
+  JSONObject call(String op, JSONObject p, byte[] input) throws Exception {
+    return call(op,p,input,null);
+  }
+
+  synchronized JSONObject call(String op, JSONObject p, byte[] input, Migration.Session session)
+      throws Exception {
     db.begin();
     boolean commit = false;
     try {
-      JSONObject out = execute(op, p);
+      JSONObject out;
+      if (input == null) out = execute(op, p);
+      else {
+        check(op.equals("preview") || (op.equals("import") && Boolean.TRUE.equals(p.opt("confirm"))), "请确认导入");
+        out = new Migration(this,p,op.equals("import")).read(input,session);
+      }
       commit = !op.equals("preview");
       return out;
     } finally {
@@ -593,7 +745,10 @@ public final class Ledger {
       case "view":
         return view(p);
       case "detail":
-        return obj(ref(req(p, "id")));
+        String[] row = ref(req(p, "id"));
+        if (!migrationLinks || !row[0].startsWith("mt_")) return present(row, null);
+        List<String[]> times = db.query("SELECT stamp FROM migration_links WHERE record=? AND uuid!='' LIMIT 1",row[0]);
+        return present(row,times.isEmpty()?null:times.get(0)[0]);
       case "history":
         return out.put(
             "items", list("SELECT " + lite + " FROM records ORDER BY rowid DESC LIMIT 100"));
@@ -602,6 +757,7 @@ public final class Ledger {
       case "preview":
       case "import":
         if (op.equals("import")) check(Boolean.TRUE.equals(p.opt("confirm")), "请确认导入");
+        if (p.has("file")) return new Migration(this,p,op.equals("import")).run();
         return restore(req(p, "data"), p.optBoolean("template"));
       case "add":
         {

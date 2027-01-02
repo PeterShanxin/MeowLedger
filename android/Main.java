@@ -742,6 +742,7 @@ public class Main extends Activity {
       title(main, u("从一个账户开始", "Start with a wallet"));
 
       btn(main, u("新建账户", "New wallet"), true, this::newAccount);
+      btn(main, u("导入账单", "Import entries"), false, () -> open(13, "*/*"));
     } else {
       if(page==1) reportTabs();
       summary();
@@ -963,6 +964,7 @@ public class Main extends Activity {
   }
 
   String posted(JSONObject row) {
+    if (row.optBoolean("dateOnly")) return "";
     try {
       return Instant.parse(s(row,"stamp")).atZone(ZoneId.systemDefault())
           .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT));
@@ -1801,30 +1803,7 @@ public class Main extends Activity {
           },
           r -> show(u("已导出 · ","Exported · ") + s(r, "sha256").substring(0, 12)));
     } else if (code == 13 || code == 14) {
-      async(
-          () -> {
-            JSONObject args =
-                json(
-                    "data",
-                    new String(read(uri, Ledger.LIMIT), StandardCharsets.UTF_8),
-                    "template",
-                    code == 14,
-                    "confirm",
-                    true);
-            return ledger.call("preview", args).put("args", args);
-          },
-          r ->
-              confirm(
-                  code == 14 ? u("模板无校验码", "Unverified template") : u("备份校验通过", "Backup verified"),
-                  u("新增 ", "New ") + r.optInt("added") + u(" 条，跳过 ", " , skip ") + r.optInt("skipped") + u(" 条。确认合并？", " . Merge?"),
-                  () ->
-                      api(
-                          "import",
-                          r.optJSONObject("args"),
-                          done -> {
-                            refresh();
-                            show(u("已导入", "Imported"));
-                          })));
+      new ImportSheet(this,uri,code==14).run(null,"",false);
     } else show(u("请重新选择文件", "Select the file again."));
   }
 }

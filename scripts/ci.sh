@@ -7,6 +7,12 @@ unset PAW_DB
 bash setup.sh
 bash run.sh build
 java -Xms12m -XX:+UseSerialGC -cp 'build/classes:.tools/*' paw.Test
+python3 tests/import_fixtures.py
+java com.sun.tools.javac.Main -encoding UTF-8 -cp 'build/classes:.tools/json-20240303.jar' \
+  -d build/classes tests/MigrationTest.java tests/Reconcile.java tests/ImportCost.java tests/ImportReview.java
+java -Xmx256m -cp 'build/classes:.tools/*' paw.MigrationTest
+java -Xmx192m -cp 'build/classes:.tools/*' paw.ImportCost
+java -Xmx192m -cp 'build/classes:.tools/*' paw.ImportReview
 mkdir -p build/perf
 java com.sun.tools.javac.Main -encoding UTF-8 -cp 'build/classes:.tools/json-20240303.jar' \
   -d build/perf tests/ViewBench.java tests/BenchWeb.java
@@ -19,7 +25,7 @@ cp web/app.js android/PocketArt.java build/art-check/
 python3 tests/illustrate.py
 cmp web/app.js build/art-check/app.js
 cmp android/PocketArt.java build/art-check/PocketArt.java
-for test in bridge ui receipt_web type_metrics access accept; do
+for test in bridge ui import_ui import_delay receipt_web type_metrics access accept; do
   echo "Testing $test"
   python3 "tests/$test.py"
 done

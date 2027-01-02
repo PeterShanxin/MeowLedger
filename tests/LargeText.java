@@ -32,6 +32,20 @@ public class LargeText extends AndroidSmoke {
     b.recycle();
   }
 
+  int checkDates(View v) {
+    int count = 0;
+    if (String.valueOf(v.getContentDescription()).startsWith(app.month.toString() + "-")) {
+      assertTrue(v.isClickable() && v.isFocusable());
+      assertTrue(v.getWidth() >= app.dp(48) && v.getHeight() >= app.dp(48));
+      assertEquals(Button.class.getName(), v.createAccessibilityNodeInfo().getClassName());
+      count++;
+    }
+    if (v instanceof ViewGroup)
+      for (int i = 0; i < ((ViewGroup)v).getChildCount(); i++)
+        count += checkDates(((ViewGroup)v).getChildAt(i));
+    return count;
+  }
+
   @Test
   public void largeText() throws Exception {
     RuntimeEnvironment.setFontScale(2f);
@@ -82,6 +96,12 @@ public class LargeText extends AndroidSmoke {
       idle();
       assertEquals("-1151392", app.data.getJSONObject("totals").getString("SGD"));
       assertEquals("53010", app.data.getJSONObject("totals").getString("MYR"));
+      tap("日历");
+      View calendar = app.dialog.getWindow().getDecorView();
+      frame("calendar-2x", calendar, 640);
+      assertEquals(app.month.lengthOfMonth(), checkDates(calendar));
+      tap("全部日期");
+      System.out.println("PASS native calendar 320dp scale=2 button roles and 48dp targets");
       for (String style : app.styles)
         for (String font : new String[] {"跟随主题", "等宽"}) {
           String id = style + font;

@@ -85,11 +85,11 @@ public final class Local implements Ledger.Store, AutoCloseable {
     }
   }
 
-  // Only an enum triplet in a private sidecar; never part of a ledger, export or MCP.
+  // Theme, tone, face and optional English flag in a private sidecar; never part of a ledger, export or MCP.
   static synchronized JSONObject appearance(Path file, JSONObject args) throws IOException {
     if (args.has("value")) {
       String v = args.optString("value");
-      if (!v.matches("[012][01][0123]")) throw new IOException("外观选项无效");
+      if (!v.matches("[012][01][0123]e?")) throw new IOException("外观选项无效");
       Path pending = Files.createTempFile(file.toAbsolutePath().getParent(), "appearance-", ".tmp");
       try {
         Files.writeString(pending, v);
@@ -101,10 +101,10 @@ public final class Local implements Ledger.Store, AutoCloseable {
       return new JSONObject().put("value", v);
     }
     String v =
-        Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) == 3
+        Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) && Files.size(file) <= 4
             ? Files.readString(file)
             : "";
-    return new JSONObject().put("value", v.matches("[012][01][0123]") ? v : "");
+    return new JSONObject().put("value", v.matches("[012][01][0123]e?") ? v : "");
   }
 
   static void serve(Ledger ledger, Path preferences) throws Exception {

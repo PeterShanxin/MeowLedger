@@ -313,6 +313,10 @@ public final class Ledger {
     return a;
   }
 
+  private static void accumulate(JSONObject map, String key, long value) throws Exception {
+    map.put(key, "" + Math.addExact(Long.parseLong(map.optString(key, "0")), value));
+  }
+
   JSONObject view(JSONObject p) throws Exception {
     YearMonth m = YearMonth.parse(req(p, "month"));
     String cur = req(p, "currency"),
@@ -334,31 +338,42 @@ public final class Ledger {
       totals.put(c, "" + Math.addExact(Long.parseLong(totals.optString(c, "0")), balance));
     }
     out.put("accounts", accounts).put("totals", totals);
-    String month =
-        live
-            + " AND day BETWEEN ? AND ? AND account IN (SELECT id FROM records WHERE kind='account'"
-            + " AND category=?)";
+    String dated = live + " AND day BETWEEN ? AND ?";
+    String inCurrency = " IN (SELECT id FROM records WHERE kind='account' AND category=?)";
+    String month = dated + " AND account" + inCurrency;
+    String period = p.optString("period", "month");
+    LocalDate start = m.atDay(1), end = m.atEndOfMonth();
+    if ("week".equals(period)) {
+      LocalDate anchor = LocalDate.parse(req(p, "anchor"));
+      check(m.equals(YearMonth.from(anchor)), "日期不在所选月份");
+      start = anchor.with(DayOfWeek.MONDAY);
+      end = start.plusDays(6);
+    } else if ("year".equals(period)) {
+      start = m.withMonth(1).atDay(1);
+      end = m.withMonth(12).atEndOfMonth();
+    } else check("month".equals(period), "统计周期无效");
+    out.put("start", start.toString()).put("end", end.toString());
     long income = 0, spent = 0;
+    JSONObject sources = new JSONObject(), earnings = new JSONObject();
     JSONObject cats = new JSONObject(), days = new JSONObject();
     for (String[] r :
         db.query(
             "SELECT kind,day,category,sum(amount)"
                 + month
                 + " AND kind!='transfer' GROUP BY kind,day,category",
-            first,
-            last,
+            start.toString(),
+            end.toString(),
             cur)) {
       long v = Long.parseLong(r[3]);
-      if (r[0].equals("income")) income = Math.addExact(income, v);
-      else {
-        if (r[0].equals("refund")) v = -v;
-        spent = Math.addExact(spent, v);
-        for (int i = 1; i < 3; i++) {
-          JSONObject o = i == 1 ? days : cats;
-          o.put(r[i], "" + Math.addExact(Long.parseLong(o.optString(r[i], "0")), v));
-        }
-      }
+      boolean earned = r[0].equals("income");
+      if (r[0].equals("refund")) v = -v;
+      if (earned) income = Math.addExact(income, v);
+      else spent = Math.addExact(spent, v);
+      String bucket = "year".equals(period) ? r[1].substring(0, 7) : r[1];
+      accumulate(earned ? earnings : days, bucket, v);
+      accumulate(earned ? sources : cats, r[2], v);
     }
+    out.put("earnings", earnings).put("sources", sources);
     out.put("income", "" + income)
         .put("spent", "" + spent)
         .put("categories", cats)
@@ -378,8 +393,22 @@ public final class Ledger {
     int offset = p.optInt("offset", 0);
     check(offset >= 0, "分页无效");
     // Keep user values bound. The common unfiltered page needs no text folding.
-    List<String> args = new ArrayList<>(Arrays.asList(first, last, cur));
-    String search = "";
+    List<String> args = new ArrayList<>(Arrays.asList(first, last));
+    String search;
+    if (acc.isEmpty()) {
+      search = month;
+    } else {
+      // Check the wallet currency, not the sender's. Keep amounts in their original legs.
+      search = dated + " AND (account=? OR (kind='transfer' AND dest=?)) AND ?" + inCurrency;
+      Collections.addAll(args, acc, acc, acc);
+    }
+    args.add(cur);
+    String day = p.optString("day", "");
+    if (!day.isEmpty()) {
+      check(YearMonth.from(LocalDate.parse(day)).equals(m), "日期不在所选月份");
+      search += " AND day=?";
+      args.add(day);
+    }
     if (!q.isEmpty()) {
       search += " AND (instr(lower(note),lower(?)) OR instr(lower(category),lower(?)))";
       args.add(q);
@@ -389,14 +418,9 @@ public final class Ledger {
       search += " AND kind=?";
       args.add(filter);
     }
-    if (!acc.isEmpty()) {
-      search += " AND (account=? OR dest=?)";
-      args.add(acc);
-      args.add(acc);
-    }
     args.add("" + offset);
     JSONArray rows = list(
-        "SELECT " + lite + month + search + " ORDER BY day DESC,rowid DESC LIMIT 50 OFFSET ?",
+        "SELECT " + lite + search + " ORDER BY day DESC,rowid DESC LIMIT 50 OFFSET ?",
         args.toArray(new String[0]));
     out.put("rows", rows);
     JSONArray rules = new JSONArray();

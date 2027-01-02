@@ -61,7 +61,57 @@ public class Test {
     return j("kind", "void", "link", id, "amount", "0", "confirm", true);
   }
 
+  static void walletTransfers() throws Exception {
+    try (Local db = new Local(":memory:")) {
+      Ledger l = new Ledger(db);
+      l.call("add", account("sg", "SGD"));
+      l.call("add", account("my", "MYR"));
+      l.call("add", account("other", "SGD"));
+      l.call("add", add("food", "expense", "sg", "餐饮", "4.11"));
+      l.call("add", add("bus", "expense", "my", "交通", "8.22"));
+      l.call("add", add("wage", "income", "my", "工资", "30.81"));
+      l.call("add", add("bsg", "budget", "", "SGD", "300").put("confirm", true));
+      l.call("add", add("bmy", "budget", "", "MYR", "500").put("confirm", true));
+      l.call("add", add("out", "transfer", "sg", "换汇", "12.34").put("dest", "my")
+          .put("note", "Ticket").put("received", "39.67").put("day", "2026-01-15"));
+      l.call("add", add("back", "transfer", "my", "换汇", "18.29").put("dest", "sg")
+          .put("received", "5.73").put("day", "2026-01-16"));
+      l.call("add", add("local", "transfer", "other", "转账", "0.01").put("dest", "sg"));
+      JSONObject sg = j("month", "2026-01", "currency", "SGD", "account", "sg");
+      JSONObject my = j("month", "2026-01", "currency", "MYR", "account", "my");
+      for (JSONObject wallet : Arrays.asList(sg, my)) {
+        boolean s = wallet == sg;
+        JSONObject v = l.call("view", wallet);
+        check(v.getString("spent").equals(s ? "411" : "822"));
+        check(v.getString("income").equals(s ? "0" : "3081"));
+        check(v.getString("budget").equals(s ? "30000" : "50000"));
+        check(v.getJSONObject("categories").length() == 1
+            && v.getJSONObject("categories").has(s ? "餐饮" : "交通"));
+        check(v.getJSONObject("days").length() == 1 && v.getJSONObject("days").has("2026-01-31"));
+        JSONArray rows = l.call("view", wallet.put("kind", "transfer")).getJSONArray("rows");
+        check(rows.length() == (s ? 3 : 2));
+        JSONObject back = rows.getJSONObject(rows.length() - 2), out = rows.getJSONObject(rows.length() - 1);
+        check(back.getString("id").equals("back") && back.getString("amount").equals("1829")
+            && back.getString("received").equals("573"));
+        check(out.getString("id").equals("out") && out.getString("amount").equals("1234")
+            && out.getString("received").equals("3967") && out.getString("category").equals("换汇"));
+        check(l.call("view", wallet.put("q", "tick").put("day", "2026-01-15"))
+            .getJSONArray("rows").length() == 1);
+        check(l.call("view", wallet.put("offset", 1)).getJSONArray("rows").length() == 0);
+        check(l.call("view", wallet.put("offset", 0).put("kind", "expense")).getJSONArray("rows").length() == 0);
+      }
+      check(l.call("view", j("month","2026-01","currency","MYR","kind","transfer"))
+          .getJSONArray("rows").length() == 1);
+      check(l.call("view", j("month","2026-01","currency","SGD","account","my"))
+          .getJSONArray("rows").length() == 0);
+      l.call("add", undo("out"));
+      check(l.call("view", my.put("kind","transfer")).getJSONArray("rows").length() == 0);
+      System.out.println("PASS SGD/MYR wallet legs, same-currency, filters, reversal, reports and budgets");
+    }
+  }
+
   static void verify() throws Exception {
+    walletTransfers();
     try (Local db = new Local(":memory:")) {
       Ledger l = new Ledger(db);
       check(Ledger.cents("0.10") + Ledger.cents("0.20") == 30);
@@ -77,12 +127,22 @@ public class Test {
                   "pic",
                   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=");
       l.call("add", e);
+      JSONObject zoom = l.call("view", j("month","2026-01","currency","SGD","day","2026-01-02"));
+      check(zoom.getJSONArray("rows").length() == 0 && zoom.getString("spent").equals("1003"));
+      reject(() -> l.call("view", j("month","2026-01","currency","SGD","day","2026-02-01")));
       check(!l.call("add", e).getBoolean("added"));
       reject(() -> l.call("add", add("e", "expense", "a", "餐饮", "10.04")));
       reject(() -> l.call("add", add("n", "expense", "a", "餐饮", "-9")));
       reject(() -> l.call("add", add("n", "expense", "missing", "餐饮", "9")));
       l.call("add", add("i", "income", "a", "工资", "15"));
       l.call("add", add("f", "refund", "a", "餐饮", "4.02").put("link", "e"));
+      JSONObject weekly = l.call("view", j("month","2026-02","currency","SGD","period","week","anchor","2026-02-01"));
+      check(weekly.getString("start").equals("2026-01-26"));
+      check(weekly.getString("spent").equals("601"));
+      check(weekly.getJSONObject("earnings").getString("2026-01-31").equals("1500"));
+      check(weekly.getJSONObject("sources").getString("工资").equals("1500"));
+      check(l.call("view",j("month","2026-04","currency","SGD","period","year"))
+          .getJSONObject("days").getString("2026-01").equals("601"));
       reject(() -> l.call("add", add("x", "refund", "a", "餐饮", "6.02").put("link", "e")));
       reject(() -> l.call("add", add("x", "refund", "c", "餐饮", "1").put("link", "e")));
       reject(() -> l.call("add", undo("e")));

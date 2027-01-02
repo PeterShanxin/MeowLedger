@@ -59,3 +59,9 @@ PAW_DB=private/two.db bash run.sh
 - 逐条往返适合个人增量。大库初传和高延迟网络可能很慢。断网时可手动重试。尚无 R2、后台进程或付费服务。未评审生产日志、账单、数据驻留、恢复演练或删除政策。上线前需独立安全复核。
 - 准备好 CONTRIBUTING 的 Linux 环境和 relay 依赖后，在项目根运行 `bash scripts/ci.sh` 和 `bash scripts/sync-test.sh`。后者在临时目录中生成测试凭据、运行本机 Miniflare、独立桌面 JVM、第三个恢复客户端和 Chromium，并检查故障与冲突。不要指向实际账本。原始截图在 build/sync 和 build/auto。
 - 参考 [SQLite API](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)、[Durable Objects 限制](https://developers.cloudflare.com/durable-objects/platform/limits/)、[定价](https://developers.cloudflare.com/durable-objects/platform/pricing/) 和 [Miniflare](https://developers.cloudflare.com/workers/testing/miniflare/get-started/)。部署前重新核对 Workers 与 Durable Objects 的账户共享额度及超额行为。
+
+## Pilot availability and advanced setup
+
+This build has no managed endpoint or account service. The local status sheet shows cloud sync as unavailable. For the private self-hosted pilot open More → Private sync → Advanced · Self-hosted sync (更多 → 私人同步 → 高级 · 自建服务). Verify the endpoint, use one device code per device and keep the recovery key offline. Existing enrolled devices retain manual, automatic, lock and recovery actions.
+
+For a future managed release, supply the trusted service as release configuration. Enrollment needs a separately reviewed identity flow, device consent, revocation and key recovery UX. Keep recovery secrets out of URLs, logs and the service. Neither this note nor the unavailable status creates a hosted account or initiates a connection.

@@ -155,4 +155,71 @@ public class AndroidSmoke {
       System.out.println("PASS native income, note, secure currency selector and MYR to SGD");
     }
   }
+
+  void openWallet(String label) throws Exception {
+    tap("账户");
+    View row = get(label + "  ›");
+    while (!row.isClickable()) row = (View) row.getParent();
+    assertTrue(row.performClick());
+    idle();
+  }
+
+  @Test
+  public void walletTransferLegs() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      idle();
+      String sg = app.ledger.call("add", Main.json("kind", "account", "category", "SGD", "amount", "100", "note", "SG")).getString("id");
+      String my = app.ledger.call("add", Main.json("kind", "account", "category", "MYR", "amount", "100", "note", "MY")).getString("id");
+      app.ledger.call("add", Main.json("kind", "transfer", "category", "换汇", "account", sg, "dest", my, "amount", "12.34", "received", "39.67"));
+      app.ledger.call("add", Main.json("kind", "transfer", "category", "换汇", "account", my, "dest", sg, "amount", "18.29", "received", "5.73"));
+      app.refresh();
+      idle();
+      for (boolean ringgit : new boolean[]{true, false}) {
+        openWallet(ringgit ? "MY · MYR" : "SG · SGD");
+        assertEquals(ringgit ? "MYR" : "SGD", app.currency);
+        assertEquals(2, app.list("rows").size());
+        get("SGD → MYR");
+        get("MYR → SGD");
+        get("换汇");
+        get(ringgit ? "+39.67" : "+5.73");
+        get(ringgit ? "−18.29" : "−12.34");
+        assertEquals("0", app.data.getString("income"));
+        assertEquals("0", app.data.getString("spent"));
+      }
+      System.out.println("PASS Android both wallet entry points, currency, category and signed amounts");
+    }
+  }
+
+  @Test
+  public void calendarAndDraft() throws Exception {
+    assertEquals(9007199254740993L, Main.minor(Main.json("v","9007199254740993"),"v"));
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app=controller.get();
+      idle();
+      tap("新建账户");
+      ((EditText)get("账户名称")).setText("QA");
+      tap("创建账户");
+      tap("日历");
+      tap("全部日期");
+      tap("统计");
+      tap("周");
+      assertTrue(app.weekly());
+      tap("年");
+      assertTrue(app.yearly());
+      tap("月");
+      tap("更多");
+      tap("English");
+      tap("Ledger");
+      tap("Add");
+      ((EditText)get("0.00")).setText("3.70");
+      ((EditText)get("Note")).setText("Draft");
+      tap("Income");
+      assertEquals("3.70",((EditText)get("0.00")).getText().toString());
+      assertEquals("Draft",((EditText)get("Note")).getText().toString());
+      tap("Close");
+      assertEquals(0,app.list("rows").size());
+      System.out.println("PASS native calendar, ranges, English, draft and exact minor units");
+    }
+  }
 }

@@ -35,8 +35,53 @@ public class Main extends Activity {
   int bg, ink, paper, muted, accent, hero, page, offset, skin, serial;
   boolean dark, saving, loadingPhoto;
   int face, line, soft;
-  final String[] faces = {"跟随主题", "无衬线", "衬线", "等宽"};
-  final String[] styles = {"经典", "妙绘", "极简"};
+  boolean english;
+  String u(String zh, String en) { return english ? en : zh; }
+
+  String statusText(String message) {
+    if(!english || message==null) return message;
+    switch(message){
+      case "已解锁 · 本次尚未核对": return "Unlocked, awaiting check";
+      case "未启用 · 仅本机": return "Local only";
+      case "本机有新记录": return "New local entries";
+      case "已锁定": return "Locked";
+      case "上次核对完成": return "Last check complete";
+      case "本批完成 · 仍需继续核对": return "Batch complete. Continue syncing.";
+      case "连接中断 · 记录已保留": return "Offline. Entries kept.";
+      case "授权失败 · 请核对设备权限和恢复密钥": return "Access denied. Check device access and recovery key.";
+      case "已有账本不能直接合并 · 请使用空账本": return "Cannot merge existing ledgers. Use an empty ledger.";
+      case "验证失败 · 请检查服务地址、密钥和历史": return "Verification failed. Check the server, key and history.";
+      case "请检查服务地址和两项 64 位凭据": return "Check server and both 64-character credentials.";
+      case "冲突暂停 · 先分别导出两端备份": return "Conflict. Back up both ledgers before continuing.";
+      case "容量不足 · 保留本机数据并导出备份": return "Storage full. Keep the local ledger and export a backup.";
+      case "请求过多 · 请稍后重试": return "Too many requests. Retry later.";
+      case "未完成 · 请检查服务后重试": return "Check the server and retry.";
+      case "请输入金额，最多两位小数": return "Enter an amount with up to two decimal places.";
+      case "请填写跨币转账的实际到账金额": return "Enter the amount received in the destination currency.";
+      case "账户名重复": return "Wallet name already exists.";
+      case "请填写分类": return "Enter a category.";
+      case "请先撤销关联退款": return "Reverse linked refunds first.";
+      case "金额必须大于零": return "Amount must be positive.";
+      case "退款超过剩余可退金额": return "Refund exceeds the remaining amount.";
+      case "请填写账户名称和支持的币种": return "Enter a wallet name and a supported currency.";
+      case "检查转入账户和金额，同币种须相等": return "Check the destination and amounts. Same-currency amounts must match.";
+      case "退款需关联原支出，且日期不能早于原单": return "Choose the original expense and a refund date on or after it.";
+      case "日期无效": return "Invalid date.";
+      case "校验失败，文件可能损坏": return "Verification failed. File may be damaged.";
+      default: return message;
+    }
+  }
+
+  String[] faces;
+  String[] styles;
+
+  void readLanguage(){
+    english=prefs.getBoolean("english",false);
+    faces = new String[] {u("跟随主题", "Use theme"), u("无衬线", "Sans"), u("衬线", "Serif"), u("等宽", "Mono")};
+    styles = new String[] {u("经典", "Classic"), u("妙绘", "Sketch"), u("极简", "Minimal")};
+    tabs = new String[] {u("明细", "Ledger"), u("统计", "Stats"), u("记一笔", "Add"), u("账户", "Wallets"), u("更多", "More")};
+    labels = new String[] {u("全部", "All"), u("支出", "Expense"), u("收入", "Income"), u("转账", "Transfer"), u("退款", "Refund"), u("账户", "Wallets"), u("预算", "Budget"), u("周期账单", "Recurring bill"), u("撤销", "Reverse")};
+  }
 
   int family() {
     return face != 0 ? face : (skin == 2 ? 3 : 1);
@@ -56,6 +101,7 @@ public class Main extends Activity {
 
   private void headline(TextView v, boolean brand) {
     if (MONEY.matcher(v.getText()).find()) return;
+    if(english) {v.setTextSize(brand?21:18);return;}
     if (skin == 1) {
       // A period/currency heading must keep the system face for the entire string.
       if (face == 0 && v.length() > 0 && !Character.isDigit(v.getText().charAt(0))) v.setTypeface(journalFace());
@@ -142,14 +188,17 @@ public class Main extends Activity {
   }
 
   String currency, query = "", filter = "", accountFilter = "";
+  LocalDate anchor = LocalDate.now();
+  String range = "month", selectedDay = "";
+  boolean byIncome;
   YearMonth month = YearMonth.now();
   JSONObject data;
   final String[] currencies = "SGD MYR CNY USD EUR GBP HKD AUD CAD NZD THB".split(" ");
-  final String[] tabs = {"明细", "统计", "记一笔", "账户", "更多"};
+  String[] tabs;
   final String[] kinds = {
     "", "expense", "income", "transfer", "refund", "account", "budget", "rule", "void"
   };
-  final String[] labels = {"全部", "支出", "收入", "转账", "退款", "账户", "预算", "周期账单", "撤销"};
+  String[] labels;
   String photo = "";
   TextView photoBtn;
   String exportFormat;
@@ -173,8 +222,13 @@ public class Main extends Activity {
     return r.optString(k, "");
   }
 
+  static long minor(JSONObject row, String key) {
+    // Android JSONObject.optLong can round string values through double.
+    return Long.parseLong(row.optString(key, "0"));
+  }
+
   static String cash(JSONObject r, String k) {
-    return Ledger.money(Long.parseLong(r.optString(k, "0")));
+    return Ledger.money(minor(r,k));
   }
 
   void show(String t) {
@@ -196,9 +250,9 @@ public class Main extends Activity {
                   saving = false;
                   if (loadingPhoto) {
                     loadingPhoto = false;
-                    if (photoBtn != null) photoBtn.setText("＋ 图片");
+                    if (photoBtn != null) photoBtn.setText(u("＋ 图片", "＋ Image"));
                   }
-                  if (!isDestroyed()) show("未完成 · " + e.getMessage());
+                  if (!isDestroyed()) show(u("未完成 · ", "Error · ") + statusText(e.getMessage()));
                 });
           }
         });
@@ -213,6 +267,7 @@ public class Main extends Activity {
     super.onCreate(saved);
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
     prefs = getSharedPreferences("ui", MODE_PRIVATE);
+    readLanguage();
     skin = prefs.getInt("skin", 0);
     face = prefs.getInt("face", 0);
     dark = prefs.getBoolean("dark", false);
@@ -243,13 +298,13 @@ public class Main extends Activity {
                 refresh();
               }
               if(!status.optBoolean("running") && status.optBoolean("automatic"))
-                show(s(status,"message"));
-              if("denied".equals(s(status,"state"))) show("授权失败，请重新配对");
+                show(statusText(s(status,"message")));
+              if("denied".equals(s(status,"state"))) show(u("授权失败，请重新配对", "Access denied. Pair again."));
             });
           };
           created.revoked=()->{
             try { if(device.present()) device.forget(); }
-            catch(Exception e) { runOnUiThread(()->show("无法清除本机密钥，请重试锁定")); }
+            catch(Exception e) { runOnUiThread(()->show(u("无法清除本机密钥，请重试锁定", "Could not clear the key. Lock again."))); }
           };
           if(device.present()) {
             try { created.restore(device.read()); }
@@ -411,7 +466,11 @@ public class Main extends Activity {
     pad(v, 5, 9);
     v.setOnClickListener(x -> fn.run());
     v.setFocusable(true);
-    round(v, primary ? accent : skin == 1 ? soft : paper, 14);
+    if(page==4 && p==main && !primary && !t.equals(faces[0])){
+      v.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+      v.setBackgroundColor(bg);
+      rule(p,line,0);
+    } else round(v, primary ? accent : skin == 1 ? soft : paper, 14);
     v.setSelected(primary);
     v.setBackground(
         new android.graphics.drawable.RippleDrawable(
@@ -489,8 +548,8 @@ public class Main extends Activity {
     secureDialog()
         .setTitle(title)
         .setMessage(msg)
-        .setNegativeButton("取消", null)
-        .setPositiveButton("确认", (d, i) -> ok.run())
+        .setNegativeButton(u("取消", "Cancel"), null)
+        .setPositiveButton(u("确认", "Confirm"), (d, i) -> ok.run())
         .show();
   }
 
@@ -523,14 +582,14 @@ public class Main extends Activity {
     }
     LinearLayout h = box(body, true);
     TextView heading = text(h, t, skin == 1 ? 23 : 20, ink, true);
-    if (skin == 0) {
+    if (skin == 0 && quick) {
       heading.setCompoundDrawables(icon(16, 22, accent), null, null, null);
       heading.setCompoundDrawablePadding(dp(8));
     }
     headline(heading, false);
     expand(heading);
-    if (skin == 1 && !large()) illustration(h, 1, 76);
-    TextView close = btn(h, "关闭", false, () -> dialog.dismiss());
+    if (skin == 1 && !large() && !english) illustration(h, 1, 76);
+    TextView close = btn(h, u("关闭", "Close"), false, () -> dialog.dismiss());
     close.setLayoutParams(new LinearLayout.LayoutParams(dp(64), -2));
     if (quick) {
       LinearLayout frame = box(null, false);
@@ -581,9 +640,9 @@ public class Main extends Activity {
     if (number) {
       moneyType(v, true);
       v.setHorizontallyScrolling(true);
-      v.setContentDescription(hint.equals("0.00") ? "金额" : hint);
+      v.setContentDescription(hint.equals("0.00") ? u("金额", "Amount") : hint);
     }
-    if (number && skin == 2) v.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+    if (number && (hint.equals("0.00") || skin == 2)) v.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
     p.addView(v, new LinearLayout.LayoutParams(-1, -2));
     ((LinearLayout.LayoutParams) v.getLayoutParams()).setMargins(0, dp(3), 0, dp(4));
     return v;
@@ -625,7 +684,7 @@ public class Main extends Activity {
 
   String[] names(boolean all) {
     ArrayList<String> a = new ArrayList<>();
-    if (all) a.add("全部账户");
+    if (all) a.add(u("全部账户", "All wallets"));
     for (JSONObject r : list("accounts")) a.add(name(r));
     return a.toArray(new String[0]);
   }
@@ -636,6 +695,9 @@ public class Main extends Activity {
   }
 
   void refresh() {
+    if (!accountFilter.isEmpty()) currency = s(acc(accountFilter), "category");
+    if(!YearMonth.from(anchor).equals(month)) anchor=month.equals(YearMonth.now())?LocalDate.now():month.atDay(1);
+    if(!selectedDay.startsWith(month.toString())) selectedDay="";
     int n = ++serial;
     api(
         "view",
@@ -644,6 +706,9 @@ public class Main extends Activity {
             month.toString(),
             "currency",
             currency,
+            "period", page==1?range:"month",
+            "anchor", anchor.toString(),
+            "day", page==0?selectedDay:"",
             "offset",
             offset,
             "q",
@@ -666,100 +731,19 @@ public class Main extends Activity {
     scroll = new ScrollView(this);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     main = box(null, false);
-    pad(main, 16, 12);
+    pad(main, 14, 4);
     scroll.addView(main);
-    LinearLayout header = box(main, true);
-    TextView word = text(header, "妙记", skin == 1 ? 26 : 21, ink, true);
-    expand(word);
-    if (skin == 0) {
-      word.setCompoundDrawables(icon(4, 24, accent), null, null, null);
-      word.setCompoundDrawablePadding(dp(7));
-    }
-    headline(word, true);
-    TextView toggle =
-        btn(
-            header,
-            dark ? "浅色" : "深色",
-            false,
-            () -> {
-              dark = !dark;
-              draw();
-            });
-    toggle.setLayoutParams(new LinearLayout.LayoutParams(dp(64), -2));
-    if (skin == 2) rule(main, ink, 2);
-    if (page != 3) {
-      LinearLayout nav = box(main, true);
-      btn(
-          nav,
-          "‹",
-          false,
-          () -> {
-            month = month.minusMonths(1);
-            offset = 0;
-            refresh();
-          });
-      TextView m =
-          btn(
-              nav,
-              month.toString(),
-              false,
-              () -> {
-                month = YearMonth.now();
-                offset = 0;
-                refresh();
-              });
-      ((LinearLayout.LayoutParams) m.getLayoutParams()).weight = 2;
-      btn(
-          nav,
-          "›",
-          false,
-          () -> {
-            month = month.plusMonths(1);
-            offset = 0;
-            refresh();
-          });
-      TextView cur =
-          btn(
-              nav,
-              currency,
-              false,
-              () ->
-                  secureDialog()
-                      .setItems(
-                          currencies,
-                          (d, i) -> {
-                            currency = currencies[i];
-                            offset = 0;
-                            accountFilter = "";
-                            refresh();
-                          })
-                      .show());
-      ((LinearLayout.LayoutParams) cur.getLayoutParams()).weight = 1.5f;
-      if (skin != 0)
-        for (int i = 0; i < 4; i++) {
-          TextView item = (TextView) nav.getChildAt(i);
-          item.setBackgroundColor(bg);
-          item.setTextColor(ink);
-          pad(item, 0, 6);
-        }
-      m.setTypeface(type(true));
-      m.setTextSize(15);
-      m.setMaxLines(1);
-      m.setMinHeight(dp(48));
-      moneyLine(m);
-      if (skin == 2) rule(main, ink, 1);
-      nav.getChildAt(0).setContentDescription("上个月");
-      nav.getChildAt(2).setContentDescription("下个月");
-    }
+    toolbar();
     if (page == 3) assets();
     else if (page == 4) more();
     else if (list("accounts").isEmpty()) {
       if (skin == 1) illustration(main, 3, 166);
       else if (skin == 0) illustration(main, 7, 68);
-      title(main, "从一个账户开始");
-      text(main, "先给钱包取个名字，选择记账币种。", 14, muted, false);
-      btn(main, "新建账户", true, this::newAccount);
+      title(main, u("从一个账户开始", "Start with a wallet"));
+
+      btn(main, u("新建账户", "New wallet"), true, this::newAccount);
     } else {
+      if(page==1) reportTabs();
       summary();
       if (page == 0) entries();
       else stats();
@@ -776,8 +760,9 @@ public class Main extends Activity {
               tabs[i],
               i == 2,
               () -> {
-                if (j == 2) entry("expense", json());
+                if (j == 2) entry("expense",page==0 && !selectedDay.isEmpty()?json("day",selectedDay):json());
                 else {
+                  if(j==1 && !selectedDay.isEmpty()) anchor=LocalDate.parse(selectedDay);
                   page = j;
                   offset = 0;
                   refresh();
@@ -786,7 +771,8 @@ public class Main extends Activity {
       int tint = i == 2 ? paper : i == page ? accent : muted;
       v.setTextColor(tint);
       control(v, i == 2 || i == page);
-      v.setTextSize(skin == 2 ? 14 : 13);
+      v.setTextSize(english ? 12 : skin == 2 ? 14 : 13);
+      if(english) moneyLine(v);
       pad(v, 0, 4);
       if (i != 2) {
         v.setSelected(i == page);
@@ -808,84 +794,196 @@ public class Main extends Activity {
     }
   }
 
+  boolean weekly() { return page == 1 && range.equals("week"); }
+  boolean yearly() { return page == 1 && range.equals("year"); }
+
+  void step(int n) {
+    if (weekly()) {
+      anchor = n == 0 ? LocalDate.now() : anchor.plusWeeks(n);
+      month = YearMonth.from(anchor);
+    } else {
+      month = n == 0 ? YearMonth.now() : month.plusMonths(yearly() ? 12 * n : n);
+      anchor = month.equals(YearMonth.now()) ? LocalDate.now() : month.atDay(1);
+    }
+    selectedDay = "";
+    offset = 0;
+    refresh();
+  }
+
+  void toolbar() {
+    LinearLayout h = box(main, true);
+    if (page >= 3) {
+      TextView brand = text(h, u("妙记", "MeowLedger"), 21, ink, true);
+      headline(brand, true);
+      expand(brand);
+    }
+    if (page != 3) {
+      LinearLayout nav = page == 4 ? box(main, true) : h;
+      TextView prev = btn(nav, "‹", false, () -> step(-1));
+      String period = weekly() ? s(data,"start").substring(5) + " – " + s(data,"end").substring(5)
+          : yearly() ? "" + month.getYear() : month.toString();
+      TextView date = btn(nav, period, false, () -> step(0));
+      TextView next = btn(nav, "›", false, () -> step(1));
+      TextView cur = btn(nav, currency, false, () -> secureDialog().setItems(currencies,(d,i)->{
+        currency = currencies[i];
+        offset = 0;
+        accountFilter = "";
+        refresh();
+      }).show());
+      prev.setContentDescription(u("上一期", "Previous period"));
+      next.setContentDescription(u("下一期", "Next period"));
+      date.setContentDescription((weekly() ? s(data, "start") + " – " + s(data,"end") : period) + u("，返回今天", ", return to today"));
+      for (TextView item : new TextView[]{prev,date,next,cur}) {
+        item.setBackgroundColor(bg);
+        item.setTextColor(ink);
+        pad(item,0,2);
+        if (item != date) item.setLayoutParams(new LinearLayout.LayoutParams(dp(item == cur ? 55 : 48),-2));
+        item.setTextSize(item == cur ? 15 : item == date ? 19 : 25);
+        if (item == date || item == cur) moneyLine(item);
+      }
+      date.setTypeface(type(true));
+    }
+    TextView toggle = btn(h,dark ? u("浅色", "Light") : u("深色", "Dark"),false,()->{dark=!dark;draw();});
+    toggle.setLayoutParams(new LinearLayout.LayoutParams(dp(48),-2));
+    pad(toggle,0,0);
+    toggle.setBackgroundColor(bg);
+    toggle.setTextSize(13);
+    moneyLine(toggle);
+    rule(main,skin==2 ? ink : line,skin==2 ? 2 : 0);
+  }
+
   void summary() {
-    int fg = skin == 0 ? Color.WHITE : ink;
-    LinearLayout b = card(main, hero);
-    pad(b, skin == 0 ? 17 : 2, skin == 0 ? 15 : 5);
-    if (skin == 0) {
-      b.setBackground(
-          new android.graphics.drawable.GradientDrawable() {
-            {
-              setColor(hero);
-              setCornerRadius(dp(23));
-            }
-
-            final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-            public void draw(Canvas canvas) {
-              super.draw(canvas);
-              canvas.save();
-              Path clip = new Path();
-              clip.addRoundRect(new RectF(getBounds()), dp(23), dp(23), Path.Direction.CW);
-              canvas.clipPath(clip);
-              stroke.setStyle(Paint.Style.STROKE);
-              stroke.setStrokeWidth(dp(1));
-              stroke.setColor(0x23d2ffde);
-              for (int i = 0; i < 12; i++)
-                canvas.drawCircle(getBounds().right + dp(9), -dp(9), dp(42 + i * 6), stroke);
-              canvas.restore();
-            }
-          });
+    LinearLayout b = box(main,false);
+    pad(b,0,7);
+    LinearLayout split = box(b,!large());
+    for (String key : new String[]{"spent","income"}) {
+      boolean spent = key.equals("spent");
+      LinearLayout column = box(split,false);
+      if (!large()) expand(column);
+      pad(text(column,spent?u("净支出", "Net spend"):u("收入", "Income"),14,muted,false),1,1);
+      TextView amount = text(column,cash(data,key),skin==2?27:24,spent?ink:accent,true);
+      pad(amount,1,2);
+      amount.setMinHeight(dp(34));
+      if (amount.length() > 6 || large() || skin == 1) moneyLine(amount);
     }
-    LinearLayout split = box(b, true), amounts = box(split, false);
-    expand(amounts);
-    TextView unit = text(amounts, "本月净支出　·　" + currency, 13, fg, false);
-    unit.setLetterSpacing(skin == 2 ? .045f : .018f);
-    TextView amount = text(amounts, cash(data, "spent"), skin == 1 ? 36 : skin == 2 ? 40 : 38, fg, skin != 1);
-    if (skin == 2) amount.setGravity(Gravity.END);
-    if (cash(data, "spent").length() > 6 || large() || skin == 1) moneyLine(amount);
-    amount.setMinHeight(dp(45));
-    TextView earned = text(amounts, "收入　+" + cash(data, "income"), 14, fg, false);
-    if (!large() && cash(data, "income").length() > 7) {
-      earned.setMinHeight(dp(25));
-      moneyLine(earned);
-    }
-    if (skin == 2) earned.setGravity(Gravity.END);
-    if (skin == 1 && !large() && cash(data, "spent").length() < 8)
-      illustration(
-          split,
-          page == 1 ? 2 : 0,
-          Math.min(155, getResources().getConfiguration().screenWidthDp * 39 / 100));
-    if (skin == 2) rule(b, ink, 1);
-    long budget = Long.parseLong(s(data, "budget")), spent = Long.parseLong(s(data, "spent"));
-    if (budget > 0) {
-      text(
-          b,
-          (spent <= budget ? "预算剩余　" : "超出预算　")
-              + Ledger.money(Math.abs(budget - spent))
-              + "  /  "
-              + Ledger.money(budget),
-          14,
-          fg,
-          false);
-      ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-      progress.setProgressTintList(
-          android.content.res.ColorStateList.valueOf(skin == 0 ? color("d2f18d") : accent));
-      progress.setProgress(spent <= 0 ? 0 : spent >= budget ? 100 : (int) (spent * 100 / budget));
+    if (skin==1 && !large()) illustration(split,page==1?2:0,65);
+    long budget = minor(data,"budget"), spent = minor(data,"spent");
+    if (budget > 0 && !weekly() && !yearly()) {
+      text(b,(spent<=budget?u("预算剩余　", "Remaining "):u("超出预算　", "Over budget "))+Ledger.money(Math.abs(budget-spent))
+          +" / "+Ledger.money(budget),14,ink,false);
+      ProgressBar progress = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+      progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+      progress.setProgress(spent<=0?0:spent>=budget?100:(int)(spent*100.0/budget));
       b.addView(progress);
     }
   }
 
+  long net(String date) {
+    return minor(data.optJSONObject("earnings"),date)-minor(data.optJSONObject("days"),date);
+  }
+
+  String signed(long value) {
+    return (value>0?"+":"")+Ledger.money(value);
+  }
+
+  void selectDay(String date) {
+    if (dialog != null) dialog.dismiss();
+    selectedDay = date;
+    offset = 0;
+    refresh();
+  }
+
+  void calendar() {
+    LinearLayout b = sheet(month + " · " + currency);
+    pad(b,2,8);
+    LinearLayout h = box(b,true);
+    expand(text(h,u("每日结余", "Daily net"),16,ink,true));
+    btn(h,u("全部日期", "All dates"),false,()->selectDay(""));
+    // Keep a 48dp target even when seven columns cannot fit. Compact dates carry
+    // their own weekday, so wrapping a week does not imply a different day.
+    android.content.res.Configuration config = getResources().getConfiguration();
+    boolean compact = config.fontScale > 1.15f || config.screenWidthDp < 340;
+    int columns = large() ? 2 : config.fontScale > 1.15f ? 3 : compact ? 4 : 7;
+    String[] names = u("一 二 三 四 五 六 日", "Mon Tue Wed Thu Fri Sat Sun").split(" ");
+    if (!compact) {
+      LinearLayout header = box(b, true);
+      for (String day : names) {
+        TextView v = text(header, day.substring(0, 1), 13, muted, false);
+        expand(v);
+        v.setGravity(Gravity.CENTER);
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      }
+    }
+    int lead = compact ? 0 : month.atDay(1).getDayOfWeek().getValue() - 1;
+    LinearLayout week = null;
+    int slots = (lead + month.lengthOfMonth() + columns - 1) / columns * columns;
+    for (int i = 0; i < slots; i++) {
+      if (i % columns == 0) week = box(b, true);
+      int n = i - lead + 1;
+      LinearLayout cell = box(week, false);
+      expand(cell);
+      if (n < 1 || n > month.lengthOfMonth()) continue;
+      LocalDate day = month.atDay(n);
+      String date = day.toString();
+      String weekday = names[day.getDayOfWeek().getValue() - 1];
+      long value = net(date);
+      boolean selected = date.equals(selectedDay);
+      boolean filled = data.optJSONObject("earnings").has(date) || data.optJSONObject("days").has(date);
+      String amount = filled ? signed(value) : "";
+      TextView number = text(cell,n + (compact ? u(" 周", " ") + weekday : ""),15,selected?paper:ink,selected || date.equals(LocalDate.now().toString()));
+      String display=amount.endsWith(".00")?amount.substring(0,amount.length()-3):amount;
+      if (display.length() > (compact ? 9 : 7)) display = value < 0 ? "−…" : "+…";
+      TextView money = text(cell,display,12,selected?paper:value>0?accent:muted,false);
+      number.setGravity(Gravity.CENTER);
+      money.setGravity(Gravity.CENTER);
+      pad(number,0,2);
+      pad(money,0,1);
+      money.setMinHeight(dp(20));
+      moneyLine(money);
+      cell.setMinimumHeight(dp(52));
+      cell.setGravity(Gravity.CENTER);
+      round(cell, selected ? accent : Color.TRANSPARENT, 10);
+      cell.setOnFocusChangeListener((v, focused) ->
+          ((GradientDrawable) v.getBackground()).setStroke(focused ? dp(2) : 0, selected ? paper : accent));
+      number.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      money.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      cell.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+        @Override public void onInitializeAccessibilityNodeInfo(
+            View host, android.view.accessibility.AccessibilityNodeInfo info) {
+          super.onInitializeAccessibilityNodeInfo(host, info);
+          info.setClassName(Button.class.getName());
+        }
+      });
+      cell.setSelected(selected);
+      cell.setFocusable(true);
+      cell.setContentDescription(date + u(" 周", " ") + weekday
+          + (filled ? u(" 结余 ", " Net ") + currency + " " + amount : ""));
+      cell.setOnClickListener(v->selectDay(selected?"":date));
+    }
+  }
+
+  String posted(JSONObject row) {
+    try {
+      return Instant.parse(s(row,"stamp")).atZone(ZoneId.systemDefault())
+          .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT));
+    } catch (java.time.DateTimeException ignored) { return ""; }
+  }
+
   int categorySymbol(String key) {
     switch (key) {
+      case "Food":
       case "餐饮":
         return 9;
+      case "Travel":
       case "交通":
         return 10;
+      case "Shop":
       case "购物":
         return 11;
+      case "Home":
       case "居家":
         return 13;
+      case "Fun":
       case "娱乐":
         return 15;
       default:
@@ -902,29 +1000,49 @@ public class Main extends Activity {
 
   void entries() {
     LinearLayout h = box(main, true);
-    TextView section = text(h, "本月明细", 19, ink, true);
+    TextView section = text(h,selectedDay.isEmpty()?u("本月明细", "Entries"):selectedDay.substring(5)+" ×",18,ink,true);
+    if(!selectedDay.isEmpty()){
+      section.setFocusable(true);
+      section.setOnClickListener(v->selectDay(""));
+      section.setContentDescription(u("全部日期", "All dates"));
+      section.setMinHeight(dp(48));
+      section.setGravity(Gravity.CENTER_VERTICAL);
+    }
     headline(section, false);
     expand(section);
-    btn(
+    TextView calendar=btn(h,u("日历", "Dates"),false,this::calendar);
+    calendar.setLayoutParams(new LinearLayout.LayoutParams(dp(52),-2));
+    calendar.setBackgroundColor(bg);
+    TextView search=btn(
         h,
-        query.isEmpty() && filter.isEmpty() && accountFilter.isEmpty() ? "搜索与筛选" : "已筛选 · 修改",
+        query.isEmpty() && filter.isEmpty() && accountFilter.isEmpty() ? u("搜索与筛选", "Filter") : u("已筛选 · 修改", "Edit filter"),
         false,
         this::search);
+    search.setLayoutParams(new LinearLayout.LayoutParams(dp(96),-2));
+    pad(search,0,0);
+    search.setBackgroundColor(bg);
+    search.setTextSize(14);
     String day = "";
     for (JSONObject r : list("rows")) {
       if (!day.equals(s(r, "day"))) {
         day = s(r, "day");
-        TextView dateLabel = text(main, day, 13, muted, skin == 2);
-        if (skin == 1) {
-          dateLabel.setTextColor(accent);
-          dateLabel.setLetterSpacing(.03f);
-        }
+        rule(main,line,0);
+        LinearLayout group=box(main,!large());
+        TextView dateLabel=text(group,day.substring(5).replace("-"," / ")+"  "+
+            u("周一 周二 周三 周四 周五 周六 周日","Mon Tue Wed Thu Fri Sat Sun").split(" ")[LocalDate.parse(day).getDayOfWeek().getValue()-1],13,ink,true);
+        if(!large()) expand(dateLabel);
+        if(query.isEmpty() && filter.isEmpty() && accountFilter.isEmpty())
+          text(group,u("结余　", "Net ")+signed(net(day)),13,muted,false).setGravity(Gravity.END);
+        rule(main,line,0);
       }
       String k = s(r, "kind");
+      boolean walletTransfer = k.equals("transfer") && !accountFilter.isEmpty();
+      boolean incoming = walletTransfer && accountFilter.equals(s(r, "dest"));
       boolean plus = k.equals("income") || k.equals("refund");
-      LinearLayout b = card(main, paper), l = box(b, true), left = box(l, false);
+      String sign = plus || incoming ? "+" : k.equals("transfer") && !walletTransfer ? "↔ " : "−";
+      LinearLayout b = box(main, false), l = box(b, true), left = box(l, false);
       expand(left);
-      pad(b, skin == 0 ? 13 : skin == 1 ? 9 : 0, skin == 0 ? 7 : 4);
+      pad(b,0,6);
       if (skin != 2) {
         int ix =
             k.equals("transfer") ? 14 : k.equals("income") ? 12 : categorySymbol(s(r, "category"));
@@ -942,6 +1060,7 @@ public class Main extends Activity {
       }
       TextView brief =
           text(left, s(r, "note").isEmpty() ? s(r, "category") : s(r, "note"), skin == 1 ? 17 : 16, ink, skin == 0);
+      pad(brief,0,1);
       brief.setMaxLines(large() ? 2 : 1);
       brief.setEllipsize(android.text.TextUtils.TruncateAt.END);
       TextView caption =
@@ -949,20 +1068,20 @@ public class Main extends Activity {
               left,
               k.equals("transfer")
                   ? s(acc(s(r, "account")), "category") + " → " + s(acc(s(r, "dest")), "category")
-                  : (k.equals("refund") ? "退款 · " : "")
-                      + s(r, "category")
-                      + " · "
-                      + s(acc(s(r, "account")), "note")
-                      + (r.optInt("pic") > 0 ? " · 图" : ""),
+                  : (k.equals("refund") ? u("退款 · ", "Refund · ") : "")
+                      + (s(r,"note").isEmpty() ? "" : s(r,"category")+"  ")
+                      + posted(r)
+                      + (r.optInt("pic") > 0 ? u(" · 图", " · Image") : ""),
               13,
               muted,
               false);
+      pad(caption,0,1);
       caption.setMaxLines(2);
       caption.setEllipsize(android.text.TextUtils.TruncateAt.END);
       TextView price =
           text(
               large() ? b : l,
-              (plus ? "+" : k.equals("transfer") ? "↔ " : "−") + cash(r, "amount"),
+              sign + cash(r, incoming ? "received" : "amount"),
               17,
               plus ? accent : ink,
               skin != 1);
@@ -974,18 +1093,19 @@ public class Main extends Activity {
         price.setMinHeight(dp(35));
         moneyLine(price);
       }
-      b.setMinimumHeight(dp(52));
+      b.setFocusable(true);
+      b.setMinimumHeight(dp(58));
       b.setOnClickListener(v -> api("detail", json("id", s(r, "id")), this::detail));
     }
     if (list("rows").isEmpty()) {
       if (skin == 1) illustration(main, 3, 106);
-      text(main, "暂无匹配的明细", 15, muted, false);
+      text(main, u("暂无匹配的明细", "No matching entries"), 15, muted, false);
     }
     LinearLayout more = box(main, true);
     if (offset > 0)
       btn(
           more,
-          "上一页",
+          u("上一页", "Previous"),
           false,
           () -> {
             offset -= 50;
@@ -994,7 +1114,7 @@ public class Main extends Activity {
     if (list("rows").size() == 50)
       btn(
           more,
-          "下一页",
+          u("下一页", "Next"),
           false,
           () -> {
             offset += 50;
@@ -1003,14 +1123,14 @@ public class Main extends Activity {
   }
 
   void search() {
-    LinearLayout b = sheet("本月搜索");
-    EditText q = input(b, "分类或备注", query, false);
-    TextView k = pick(b, "类型", Arrays.copyOf(labels, 5), label(filter));
+    LinearLayout b = sheet(u("本月搜索", "Filter entries"));
+    EditText q = input(b, u("分类或备注", "Category or note"), query, false);
+    TextView k = pick(b, u("类型", "Type"), Arrays.copyOf(labels, 5), label(filter));
     TextView a =
-        pick(b, "账户", names(true), accountFilter.isEmpty() ? "全部账户" : name(acc(accountFilter)));
+        pick(b, u("账户", "Wallets"), names(true), accountFilter.isEmpty() ? u("全部账户", "All wallets") : name(acc(accountFilter)));
     btn(
         b,
-        "查看结果",
+        u("查看结果", "Show results"),
         true,
         () -> {
           filter = kinds[Arrays.asList(labels).indexOf(val(k))];
@@ -1022,57 +1142,39 @@ public class Main extends Activity {
         });
     btn(
         b,
-        "清除筛选",
+        u("清除筛选", "Clear filters"),
         false,
         () -> {
-          query = filter = accountFilter = "";
+          query = filter = accountFilter = selectedDay = "";
           offset = 0;
           dialog.dismiss();
           refresh();
         });
   }
 
+  void reportTabs() {
+    LinearLayout tabs=box(main,true);
+    String[] ranges={"week","month","year"};
+    for(int i=0;i<3;i++){
+      String value=ranges[i];
+      btn(tabs,u("周 月 年","Week Month Year").split(" ")[i],range.equals(value),()->{range=value;refresh();});
+    }
+  }
+
   void stats() {
-    title(main, "每日净支出");
-    LinearLayout chart = card(main, paper);
-    JSONObject days = data.optJSONObject("days");
-    long[] values = new long[month.lengthOfMonth()];
-    for (int i = 0; i < values.length; i++)
-      values[i] = Long.parseLong(days.optString(month.atDay(i + 1).toString(), "0"));
-    chart.addView(
-        new View(this) {
-          protected void onDraw(Canvas c) {
-            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-            p.setColor(accent);
-            long max = 1;
-            for (long v : values) max = Math.max(max, Math.abs(v));
-            float dx = (float) getWidth() / values.length;
-            for (int i = 0; i < values.length; i++) {
-              p.setColor(values[i] < 0 ? muted : accent);
-              float h = Math.max(dp(1), getHeight() * ((float) Math.abs(values[i]) / max));
-              p.setStyle(values[i] < 0 ? Paint.Style.STROKE : Paint.Style.FILL);
-              p.setStrokeWidth(dp(1));
-              float r = skin == 2 ? 0 : dp(2);
-              if (values[i] < 0) h = Math.max(h, dp(5));
-              c.drawRoundRect(
-                  i * dx + dp(1), getHeight() - h, (i + 1) * dx - dp(1), getHeight(), r, r, p);
-            }
-          }
-        },
-        -1,
-        dp(112));
-    pair(chart, "1 日", month.lengthOfMonth() + " 日");
-    text(chart, "空心柱为净退款", 12, muted, false);
+    Report.trend(this,byIncome);
+    if(!yearly() && !weekly())
     btn(
         main,
-        "设置本月预算",
+        u("设置本月预算", "Set monthly budget"),
         false,
         () -> {
           LinearLayout b = sheet(month + " · " + currency);
-          EditText v = input(b, "预算", cash(data, "budget"), true);
+    pad(b,2,8);
+          EditText v = input(b, u("预算", "Budget"), cash(data, "budget"), true);
           btn(
               b,
-              "确认设置预算",
+              u("确认设置预算", "Set budget"),
               true,
               () ->
                   save(
@@ -1089,37 +1191,45 @@ public class Main extends Activity {
                           true),
                       false));
         });
-    title(main, "分类净支出");
-    LinearLayout b = card(main, paper);
-    JSONObject cats = data.optJSONObject("categories");
-    for (Iterator<String> it = cats.keys(); it.hasNext(); ) {
-      String k = it.next();
-      pair(b, k, cash(cats, k));
-    }
+    Report.categories(this, data.optJSONObject(byIncome?"sources":"categories"),byIncome);
   }
 
   void assets() {
-    themeHeader(main, "资产总览", 0);
+    themeHeader(main, u("资产总览", "Balances"), 0);
     JSONObject totals = data.optJSONObject("totals");
     LinearLayout card = card(main, hero);
     for (Iterator<String> it = totals.keys(); it.hasNext(); ) {
       String k = it.next();
       text(card, k + "　" + cash(totals, k), 22, skin == 0 ? Color.WHITE : ink, true);
     }
-    title(main, "我的账户");
-    for (JSONObject a : list("accounts")) pair(card(main, paper), name(a), cash(a, "balance"));
-    btn(main, "＋ 新建账户", true, this::newAccount);
+    title(main, u("我的账户", "Wallets"));
+    for (JSONObject a : list("accounts")) {
+      rule(main,line,0);
+      LinearLayout item=box(main,false);
+      pad(item,0,8);
+      pair(item,name(a)+"  ›",cash(a,"balance"));
+      item.setMinimumHeight(dp(52));
+      item.setFocusable(true);
+      item.setOnClickListener(v->{
+        accountFilter=s(a,"id");
+        currency=s(a,"category");
+        query=filter=selectedDay="";
+        offset=page=0;
+        refresh();
+      });
+    }
+    btn(main, u("＋ 新建账户", "＋ New wallet"), true, this::newAccount);
   }
 
   void newAccount() {
-    LinearLayout b = sheet("新建账户");
-    EditText n = input(b, "账户名称", "", false);
-    TextView c = pick(b, "币种", currencies, currency);
-    text(b, "期初余额", 14, muted, false);
-    EditText v = input(b, "期初余额", "0", true);
+    LinearLayout b = sheet(u("新建账户", "New wallet"));
+    EditText n = input(b, u("账户名称", "Wallet name"), "", false);
+    TextView c = pick(b, u("币种", "Currency"), currencies, currency);
+    text(b, u("期初余额", "Opening balance"), 14, muted, false);
+    EditText v = input(b, u("期初余额", "Opening balance"), "0", true);
     btn(
         b,
-        "创建账户",
+        u("创建账户", "Create wallet"),
         true,
         () ->
             save(
@@ -1136,20 +1246,12 @@ public class Main extends Activity {
         refund = k.equals("refund"),
         rule = k.equals("rule"),
         normal = !refund && !rule;
-    LinearLayout b = sheet(rule ? "每月支出" : refund ? "原单退款" : "记一笔", true);
-    if (normal) {
-      LinearLayout group = box(b, true);
-      for (String type : new String[] {"expense", "income", "transfer"})
-        btn(
-            group,
-            label(type),
-            type.equals(k),
-            () -> {
-              if (!type.equals(k)) entry(type, previous);
-            });
-    }
+    LinearLayout b = sheet(rule ? u("每月支出", "Monthly bill") : refund ? u("原单退款", "Refund") : u("记一笔", "Add"), true);
+    LinearLayout group = box(b, true);
     String uid = UUID.randomUUID().toString();
-    EditText amount = input(b, "0.00", "", true);
+    EditText amount = input(b, "0.00", previous.optString("draftAmount"), true);
+    amount.setBackgroundColor(bg);
+    rule(b,accent,2);
     JSONObject initial = list("accounts").get(0);
     for (JSONObject a : list("accounts"))
       if (s(a, "category").equals(currency)) {
@@ -1160,23 +1262,27 @@ public class Main extends Activity {
     TextView source =
         refund
             ? text(b, name(initial), 16, ink, true)
-            : pick(b, "选择账户", names(false), name(initial));
+            : pick(b, u("选择账户", "From wallet"), names(false), name(initial));
     String[] names = names(false);
     TextView dest =
         transfer
             ? pick(
                 b,
-                "转入账户",
+                u("转入账户", "To wallet"),
                 names,
                 names.length > 1 && names[0].equals(val(source)) ? names[1] : names[0])
             : null;
-    EditText received = transfer ? input(b, "到账金额 · 同币种可留空", "", true) : null;
-    String category = previous.optString("category", k.equals("income") ? "工资" : "餐饮");
+    EditText received = transfer ? input(b, u("到账金额 · 同币种可留空", "Received if currencies differ"), "", true) : null;
+    String category = previous.optString("category", k.equals("income") ? u("工资", "Salary") : u("餐饮", "Food"));
     LinearLayout chips = box(b, true);
-    EditText cat = transfer || refund ? null : input(b, "自定义分类", category, false);
+    EditText cat = transfer || refund ? null : input(b, u("自定义分类", "Category"), category, false);
     if (cat != null) {
-      for (String option : (k.equals("income") ? "工资 奖金 理财 其他" : "餐饮 交通 购物 居家 娱乐").split(" "))
-        btn(chips, option, false, () -> cat.setText(option));
+      for (String option : (k.equals("income") ? u("工资 奖金 理财 其他", "Salary Bonus Yield Other") : u("餐饮 交通 购物 居家 娱乐", "Food Travel Shop Home Fun")).split(" "))
+        {
+          TextView chip=btn(chips, option, false, () -> cat.setText(option));
+          if(!large() && skin!=2)
+            chip.setCompoundDrawables(null,icon(k.equals("income")?12:categorySymbol(option),19,ink),null,null);
+        }
       Runnable mark =
           () -> {
             for (int i = 0; i < chips.getChildCount(); i++) {
@@ -1184,9 +1290,10 @@ public class Main extends Activity {
               boolean active = v.getText().toString().equals(val(cat));
               v.setSelected(active);
               control(v, active);
-              v.setTextSize(14);
+              v.setTextSize(english?12:14);
               pad(v, 1, 6);
               v.setTextColor(active ? paper : accent);
+              if(!large() && skin!=2) v.setCompoundDrawables(null,icon(k.equals("income")?12:categorySymbol(val(v)),19,active?paper:accent),null,null);
               round(v, active ? accent : skin == 1 ? soft : paper, 14);
             }
           };
@@ -1202,7 +1309,7 @@ public class Main extends Activity {
           });
       mark.run();
     }
-    EditText note = input(b, "备注 · 可选", "", false);
+    EditText note = input(b, u("备注 · 可选", "Note"), previous.optString("draftNote"), false);
     LinearLayout options = box(b, !large());
     TextView date =
         btn(
@@ -1223,26 +1330,34 @@ public class Main extends Activity {
                   d.getDayOfMonth())
               .show();
         });
-    photo = "";
+    photo = previous.optString("draftPhoto");
     loadingPhoto = false;
     if (!rule)
       photoBtn =
           btn(
               options,
-              "＋ 图片",
+              u("＋ 图片", "＋ Image"),
               false,
               () -> {
                 if (photo.isEmpty()) open(11, "image/*");
                 else {
                   photo = "";
-                  photoBtn.setText("＋ 图片");
+                  photoBtn.setText(u("＋ 图片", "＋ Image"));
                 }
               });
-    else text(b, "所选日期为首次账单日。小月自动取月末。", 13, muted, false);
+    else text(b, u("所选日期为首次账单日。小月自动取月末。", "First due date. Shorter months use the last day."), 13, muted, false);
+    if(!rule && !photo.isEmpty()) photoBtn.setText(u("移除图片","Remove image"));
+    if(normal) for(String type:new String[]{"expense","income","transfer"})
+      btn(group,label(type),type.equals(k),()->{
+        if(type.equals(k)) return;
+        if(loadingPhoto){ show(u("请等图片读取完成","Wait for the image to load."));return; }
+        entry(type,json("draftAmount",val(amount),"draftNote",val(note),"account",aid(source),
+            "day",val(date),"draftPhoto",photo));
+      });
     Consumer<Boolean> submit =
         again -> {
           if (loadingPhoto) {
-            show("请等图片读取完成");
+            show(u("请等图片读取完成", "Wait for the image to load."));
             return;
           }
           JSONObject p =
@@ -1256,7 +1371,7 @@ public class Main extends Activity {
                   "amount",
                   val(amount),
                   "category",
-                  transfer ? "转账" : refund ? category : val(cat),
+                  transfer ? u("转账", "Transfer") : refund ? category : val(cat),
                   "note",
                   val(note),
                   "day",
@@ -1272,8 +1387,8 @@ public class Main extends Activity {
           save(p, again);
         };
     LinearLayout actions = footer;
-    if (normal && !transfer) btn(actions, "保存并再记", false, () -> submit.accept(true));
-    btn(actions, "保存", true, () -> submit.accept(false));
+    if (normal && !transfer) btn(actions, u("保存并再记", "Save + next"), false, () -> submit.accept(true));
+    btn(actions, u("保存", "Save"), true, () -> submit.accept(false));
     amount.requestFocus();
     dialog
         .getWindow()
@@ -1294,24 +1409,30 @@ public class Main extends Activity {
           String k = s(p, "kind");
           if (k.equals("account")) currency = s(p, "category");
           if (!s(p, "account").isEmpty()) currency = s(acc(s(p, "account")), "category");
+          selectedDay="";
           if (p.has("day")) month = YearMonth.from(LocalDate.parse(s(p, "day")));
           offset = 0;
           refresh();
           if (again) entry(k, p);
-          else show("已保存");
+          else show(u("已保存", "Saved"));
         });
+  }
+
+  String sourceAmount(JSONObject r) {
+    String code = s(r, "kind").equals("transfer") ? s(acc(s(r, "account")), "category") + " " : "";
+    return code + cash(r, "amount");
   }
 
   void cancel(JSONObject r) {
     confirm(
-        s(r, "kind").equals("rule") ? "停止周期账单" : "撤销此笔",
-        s(r, "day") + " · " + s(r, "category") + " · " + cash(r, "amount") + "\n" + s(r, "note"),
+        s(r, "kind").equals("rule") ? u("停止周期账单", "Stop bill") : u("撤销此笔", "Reverse entry"),
+        s(r, "day") + " · " + s(r, "category") + " · " + sourceAmount(r) + "\n" + s(r, "note"),
         () ->
             save(json("kind", "void", "amount", "0", "link", s(r, "id"), "confirm", true), false));
   }
 
   void detail(JSONObject r) {
-    LinearLayout b = sheet(label(s(r, "kind")) + "　" + cash(r, "amount"));
+    LinearLayout b = sheet(label(s(r, "kind")) + "　" + sourceAmount(r));
     text(
         b,
         s(r, "day") + " · " + name(acc(s(r, "account"))) + " · " + s(r, "category"),
@@ -1319,8 +1440,9 @@ public class Main extends Activity {
         ink,
         false);
     if (!s(r, "dest").isEmpty())
-      text(b, "到账 " + name(acc(s(r, "dest"))) + " " + cash(r, "received"), 16, ink, true);
-    text(b, s(r, "note"), 16, ink, false);
+      text(b, u("到账 ", "Received ") + name(acc(s(r, "dest"))) + " " + cash(r, "received"), 16, ink, true);
+    if(!s(r,"note").isEmpty()) text(b, s(r,"note"),16,ink,false);
+    if(!posted(r).isEmpty()) text(b,u("入账时间　", "Posted ")+posted(r),13,muted,false);
     String pic = s(r, "pic");
     if (!pic.isEmpty()) {
       byte[] bytes = Base64.getDecoder().decode(pic.substring(pic.indexOf(',') + 1));
@@ -1330,15 +1452,16 @@ public class Main extends Activity {
       o.inJustDecodeBounds = false;
       o.inSampleSize = Math.max(1, Math.max(o.outWidth, o.outHeight) / 720);
       ImageView image = new ImageView(this);
+      image.setContentDescription(u("附件", "Attachment"));
       image.setImageBitmap(BitmapFactory.decodeByteArray(bytes, 0, bytes.length, o));
       b.addView(image, -1, dp(180));
     }
-    if (s(r, "kind").equals("expense")) btn(b, "原单退款", true, () -> entry("refund", r));
-    btn(b, "撤销此笔", false, () -> cancel(r));
+    if (s(r, "kind").equals("expense")) btn(b, u("原单退款", "Refund"), true, () -> entry("refund", r));
+    btn(b, u("撤销此笔", "Reverse entry"), false, () -> cancel(r));
   }
 
   void appearance() {
-    themeHeader(main, "外观", 3);
+    themeHeader(main, u("外观", "Appearance"), 3);
     LinearLayout t = box(main, true);
     for (int i = 0; i < 3; i++) {
       int n = i;
@@ -1352,9 +1475,10 @@ public class Main extends Activity {
             draw();
           });
     }
-    LinearLayout sample = card(main, paper);
-    text(sample, "字体 · " + (skin == 1 && face == 0 ? "站酷快乐体标题" : faces[family()]) + (face == 0 ? "  /  跟随主题" : ""), 14, muted, false);
-    text(sample, "日常钱包  Wallet", 17, ink, skin == 0);
+    LinearLayout sample = box(main, false);
+    pad(sample,0,6);
+    text(sample, u("字体 · ","Font · ") + (skin == 1 && face == 0 ? u("站酷快乐体标题", "ZCOOL KuaiLe titles") : faces[family()]) + (face == 0 ? u("  /  跟随主题", "  / Theme") : ""), 14, muted, false);
+    text(sample, u("日常钱包  Wallet", "Daily wallet"), 17, ink, skin == 0);
     text(sample, "SGD −1,280.50   ¥ 36.00", 16, ink, false);
     LinearLayout all = box(main, true);
     for (int n = 1; n < faces.length; n++) {
@@ -1398,7 +1522,7 @@ public class Main extends Activity {
         try { device.save(fields); }
         catch(Exception e) {
           device.forget();
-          runOnUiThread(()->show("未能保存凭据，仅本次解锁"));
+          runOnUiThread(()->show(u("未能保存凭据，仅本次解锁", "Could not save credentials. Unlocked for this session.")));
         }
       }
       return status;
@@ -1407,8 +1531,8 @@ public class Main extends Activity {
 
   void syncRequest(JSONObject args) {
     if(args.optBoolean("confirm") && !args.optString("op").equals("run")) sync.auto.pause();
-    LinearLayout b=sheet("私人同步");
-    text(b,"正在核对加密记录…",16,ink,false);
+    LinearLayout b=sheet(u("私人同步", "Private sync"));
+    text(b,u("正在核对加密记录…", "Checking encrypted entries…"),16,ink,false);
     Dialog active=dialog;
     syncWorker.execute(()->{
       try {
@@ -1422,7 +1546,7 @@ public class Main extends Activity {
         runOnUiThread(()->{
           if(!isDestroyed() && active.isShowing()) {
             active.dismiss();
-            show("未完成，请重新检查本机账本");
+            show(u("未完成，请重新检查本机账本", "Check your local ledger and retry."));
           }
         });
       }
@@ -1449,73 +1573,90 @@ public class Main extends Activity {
   }
 
   void syncHelp(LinearLayout b) {
-    btn(b,"配对与恢复",false,()->secureDialog().setTitle("配对与恢复")
-        .setMessage("端到端加密。核实服务地址。设备码一机一码，两项均为 64 位小写十六进制。恢复密钥请单独离线保存。\n\n"
-            +"换机用空账本、新设备码和原密钥。密钥丢失后服务端无法恢复。旧设备需另行撤权。\n\n"
-            +"仅同步已入账记录和原图。核对时间只代表本机进度。冲突时分别导出备份，保留原库，人工核对后再迁入新库。")
-        .setPositiveButton("关闭",null).show());
+    btn(b,u("配对与恢复", "Pairing and recovery"),false,()->secureDialog().setTitle(u("配对与恢复", "Pairing and recovery"))
+        .setMessage(u("端到端加密。核实服务地址。设备码一机一码，两项均为 64 位小写十六进制。恢复密钥请单独离线保存。\n\n", "Verify the server. Use a unique code per device. Both credentials need 64 lowercase hex characters. Keep the recovery key offline.\n\n")
+            +u("换机用空账本、新设备码和原密钥。密钥丢失后服务端无法恢复。旧设备需另行撤权。\n\n", "Start with an empty ledger, a new device code and your original key. Lost keys cannot be recovered. Revoke old devices separately.\n\n")
+            +u("仅同步已入账记录和原图。核对时间只代表本机进度。冲突时分别导出备份，保留原库，人工核对后再迁入新库。", "Only posted entries and images sync. The timestamp reflects this device. For conflicts, back up both ledgers, keep the originals and reconcile before migrating."))
+        .setPositiveButton(u("关闭", "Close"),null).show());
   }
 
   void syncPanel(JSONObject state, boolean pair) {
-    LinearLayout b=sheet(pair?"配对设备":"私人同步");
+    LinearLayout b=sheet(pair?(state.optBoolean("enabled")?u("解锁设备", "Unlock"):u("自建服务", "Self-hosted sync")):u("私人同步", "Private sync"));
     syncDialog=pair?null:dialog;
     boolean enabled=state.optBoolean("enabled");
     if(pair) {
-      EditText host=input(b,"服务地址",s(state,"endpoint"),false);
+      EditText host=input(b,u("服务地址", "Server URL"),s(state,"endpoint"),false);
       host.setEnabled(!state.optBoolean("pinned"));
-      EditText token=privateField(b,"设备码");
-      EditText key=privateField(b,"恢复密钥");
-      CheckBox auto=option(b,"在前台自动同步",true);
-      CheckBox remember=option(b,"记住本机 · 下次自动解锁",false);
-      TextView warning=text(b,"仅限私人设备。打开应用无需再次验证。",14,muted,false);
+      EditText token=privateField(b,u("设备码", "Device code"));
+      EditText key=privateField(b,u("恢复密钥", "Recovery key"));
+      CheckBox auto=option(b,u("在前台自动同步", "Sync while open"),true);
+      CheckBox remember=option(b,u("记住本机 · 下次自动解锁", "Remember and unlock automatically"),false);
+      TextView warning=text(b,u("仅限私人设备。打开应用无需再次验证。", "Use only on a private device. Opening the app will unlock sync."),14,muted,false);
       warning.setVisibility(View.GONE);
       remember.setOnCheckedChangeListener((v,yes)->warning.setVisibility(yes?View.VISIBLE:View.GONE));
       boolean seed=state.optInt("records")>0 && !state.optBoolean("pinned");
-      btn(b,"确认配对并同步",true,()->confirm("双向同步",
-          seed?"已另存备份，确认加密发送账目和原图到空库？":"确认与此服务端到端加密同步账目和原图？",
+      btn(b,u("确认配对并同步", "Pair and sync"),true,()->confirm(u("双向同步", "Two-way sync"),
+          seed?u("已另存备份，确认加密发送账目和原图到空库？", "Have you saved a backup? Send encrypted entries and images to this empty vault?"):u("确认与此服务端到端加密同步账目和原图？", "Sync entries and images with this server using end-to-end encryption?"),
           ()->syncRequest(json("op","pair","endpoint",host.getText().toString(),
           "key",key.getText().toString(),"token",token.getText().toString(),
           "auto",auto.isChecked(),"remember",remember.isChecked(),"seed",seed,"confirm",true))));
       syncHelp(b);
       return;
     }
+    if(!enabled){
+      if("off".equals(s(state,"state"))) {
+        pair(b,u("账本位置","Ledger"),u("仅本机","On device"));
+      } else {
+        text(b,statusText(s(state,"message")),17,ink,true);
+        if(!s(state,"problem").isEmpty()) text(b,s(state,"problem"),15,ink,false);
+      }
+      rule(b,line,0);
+      pair(b,u("妙记云", "MeowLedger Cloud"),u("暂未开放", "Unavailable"));
+      btn(b,u("高级 · 自建服务", "Advanced · Self-hosted sync"),false,()->syncPanel(state,true));
+      return;
+    }
     boolean auto=state.optBoolean("automatic");
     LinearLayout summary=card(b,paper);
-    text(summary,s(state,"message"),17,ink,true);
+    text(summary,statusText(s(state,"message")),17,ink,true);
     if(!s(state,"problem").isEmpty()) text(summary,s(state,"problem"),15,ink,false);
     if(enabled || state.optInt("pending")>0)
-      text(summary,"已核对 "+s(state,"n")+" 条  ·  待发送 "+state.optInt("pending")+" 条",14,muted,false);
+      text(summary,u("已核对 ", "Checked ")+s(state,"n")+u(" 条  ·  待发送 ", " · Pending ")+state.optInt("pending")+u(" 条", ""),14,muted,false);
     if(enabled && state.optLong("checkedAt")>0)
       text(summary,java.text.DateFormat.getDateTimeInstance(3,2)
           .format(new Date(state.optLong("checkedAt"))),14,muted,false);
-    if(state.optLong("retryMs")>0) text(summary,"稍后自动重试",14,muted,false);
+    if(state.optLong("retryMs")>0) text(summary,u("稍后自动重试", "Retrying shortly"),14,muted,false);
     if(state.optBoolean("ready")) {
-      String mode=auto?(state.optBoolean("running")?"前台自动同步":"自动同步已暂停"):"手动同步";
-      text(b,mode+(device.present()?" · 已记住本机":""),15,ink,false);
-      btn(b,"立即同步",true,()->syncRequest(json("op","run","confirm",true)));
-      if(s(state,"problem").isEmpty()) btn(b,auto?"改为手动":"开启自动同步",false,
+      String mode=auto?(state.optBoolean("running")?u("前台自动同步", "Sync while open"):u("自动同步已暂停", "Auto sync paused")):u("手动同步", "Manual sync");
+      text(b,mode+(device.present()?u(" · 已记住本机", " · Remembered"):""),15,ink,false);
+      btn(b,u("立即同步", "Sync now"),true,()->syncRequest(json("op","run","confirm",true)));
+      if(s(state,"problem").isEmpty()) btn(b,auto?u("改为手动", "Use manual sync"):u("开启自动同步", "Enable auto sync"),false,
           ()->syncRequest(json("op","auto","auto",!auto,"confirm",true)));
-      btn(b,"锁定设备",false,()->confirm("清除本机凭据","下次需重新输入设备码和恢复密钥。",
+      btn(b,u("锁定设备", "Lock device"),false,()->confirm(u("清除本机凭据", "Clear credentials"),u("下次需重新输入设备码和恢复密钥。", "You will need your device code and recovery key next time."),
           ()->syncRequest(json("op","lock","confirm",true))));
-    } else btn(b,enabled?"解锁设备":"启用同步",true,()->syncPanel(state,true));
-    if(enabled) btn(b,"关闭同步",false,()->confirm("关闭同步",
-        "清除本机凭据，保留两端账目。设备权限需另行撤销。",
+    } else btn(b,u("解锁设备", "Unlock"),true,()->syncPanel(state,true));
+    if(enabled) btn(b,u("关闭同步", "Turn off sync"),false,()->confirm(u("关闭同步", "Turn off sync"),
+        u("清除本机凭据，保留两端账目。设备权限需另行撤销。", "Remove credentials and keep both ledgers. Revoke access separately."),
         ()->syncRequest(json("op","off","confirm",true))));
     syncHelp(b);
   }
 
   void more() {
     appearance();
-    title(main, "每月账单");
+    btn(main,english?"简体中文":"English",false,()->{
+      prefs.edit().putBoolean("english",!english).apply();
+      readLanguage();
+      draw();
+    });
+    title(main, u("每月账单", "Monthly bills"));
     for (JSONObject r : list("rules")) {
-      LinearLayout c = card(main, paper);
+      LinearLayout c = box(main, false);
       text(c, s(r, "due") + " · " + s(r, "note") + "　" + cash(r, "amount"), 16, ink, true);
       text(c, name(acc(s(r, "account"))) + " · " + s(r, "category"), 14, muted, false);
       LinearLayout actions = box(c, true);
       if (!r.optBoolean("paid"))
         btn(
             actions,
-            "确认入账",
+            u("确认入账", "Approve"),
             true,
             () ->
                 save(
@@ -1535,22 +1676,22 @@ public class Main extends Activity {
                         "note",
                         s(r, "note")),
                     false));
-      else expand(text(actions, "本月已记", 14, muted, false));
-      btn(actions, "停用", false, () -> cancel(r));
+      else expand(text(actions, u("本月已记", "Already posted"), 14, muted, false));
+      btn(actions, u("停用", "Stop"), false, () -> cancel(r));
     }
-    btn(main, "＋ 每月固定支出", false, () -> entry("rule", json()));
-    title(main, "本机数据");
-    btn(main, "私人同步", false, () -> syncRequest(json()));
+    btn(main, u("＋ 每月固定支出", "＋ Monthly bill"), false, () -> entry("rule", json()));
+    title(main, u("本机数据", "Local data"));
+    btn(main, u("私人同步", "Private sync"), false, () -> syncRequest(json()));
     btn(
         main,
-        "最近 100 项变更",
+        u("最近 100 项变更", "Last 100 changes"),
         false,
         () ->
             api(
                 "history",
                 json(),
                 out -> {
-                  LinearLayout b = sheet("变更记录");
+                  LinearLayout b = sheet(u("变更记录", "Activity"));
                   for (JSONObject r : rows(out.optJSONArray("items"))) {
                     LinearLayout c = card(b, paper);
                     text(
@@ -1584,12 +1725,12 @@ public class Main extends Activity {
     for (String format : new String[] {"json", "csv"})
       btn(
           main,
-          "导出 " + format.toUpperCase(Locale.ROOT),
+          u("导出 ", "Export ") + format.toUpperCase(Locale.ROOT),
           false,
           () ->
               confirm(
-                  "导出明文备份",
-                  "包含所有账户、流水和原始附件，请保存到安全位置。",
+                  u("导出明文备份", "Export unencrypted backup"),
+                  u("包含所有账户、流水和原始附件，请保存到安全位置。", "Includes all wallets, entries and attachments. Save privately."),
                   () -> {
                     exportFormat = format;
                     Intent i =
@@ -1599,9 +1740,9 @@ public class Main extends Activity {
                             .putExtra(Intent.EXTRA_TITLE, "meow-" + LocalDate.now() + "." + format);
                     startActivityForResult(i, 12);
                   }));
-    btn(main, "导入备份", false, () -> open(13, "*/*"));
-    btn(main, "通用模板导入", false, () -> open(14, "*/*"));
-    text(main, "本机账本 · 预览 0.2", 13, muted, false);
+    btn(main, u("导入备份", "Import backup"), false, () -> open(13, "*/*"));
+    btn(main, u("通用模板导入", "Import template"), false, () -> open(14, "*/*"));
+
   }
 
   void open(int code, String type) {
@@ -1617,7 +1758,7 @@ public class Main extends Activity {
       int n;
       while ((n = in.read(buf)) != -1) {
         if (out.size() + n > max)
-          throw new IOException(max == 512000 ? "图片上限为 500 KiB" : "备份上限为 24 MiB");
+          throw new IOException(max == 512000 ? u("图片上限为 500 KiB", "Image limit is 500 KiB") : u("备份上限为 24 MiB", "Backup limit is 24 MiB"));
         out.write(buf, 0, n);
       }
       return out.toByteArray();
@@ -1632,13 +1773,13 @@ public class Main extends Activity {
     if (code == 11 && photoBtn != null) {
       TextView target = photoBtn;
       loadingPhoto = true;
-      target.setText("读取中…");
+      target.setText(u("读取中…", "Loading…"));
       async(
           () -> {
             byte[] bytes = read(uri, 512000);
             String mime = getContentResolver().getType(uri);
             if (!"image/jpeg".equals(mime) && !"image/png".equals(mime))
-              throw new IOException("请选择 JPG 或 PNG");
+              throw new IOException(u("请选择 JPG 或 PNG", "Choose JPG or PNG"));
             return json(
                 "pic", "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes));
           },
@@ -1646,7 +1787,7 @@ public class Main extends Activity {
             if (photoBtn == target) {
               loadingPhoto = false;
               photo = s(r, "pic");
-              target.setText("移除图片");
+              target.setText(u("移除图片", "Remove image"));
             }
           });
     } else if (code == 12 && exportFormat != null) {
@@ -1658,7 +1799,7 @@ public class Main extends Activity {
             }
             return out;
           },
-          r -> show("已导出 · " + s(r, "sha256").substring(0, 12)));
+          r -> show(u("已导出 · ","Exported · ") + s(r, "sha256").substring(0, 12)));
     } else if (code == 13 || code == 14) {
       async(
           () -> {
@@ -1674,16 +1815,16 @@ public class Main extends Activity {
           },
           r ->
               confirm(
-                  code == 14 ? "模板无校验码" : "备份校验通过",
-                  "新增 " + r.optInt("added") + " 条，跳过 " + r.optInt("skipped") + " 条。确认合并？",
+                  code == 14 ? u("模板无校验码", "Unverified template") : u("备份校验通过", "Backup verified"),
+                  u("新增 ", "New ") + r.optInt("added") + u(" 条，跳过 ", " , skip ") + r.optInt("skipped") + u(" 条。确认合并？", " . Merge?"),
                   () ->
                       api(
                           "import",
                           r.optJSONObject("args"),
                           done -> {
                             refresh();
-                            show("已导入");
+                            show(u("已导入", "Imported"));
                           })));
-    } else show("请重新选择文件");
+    } else show(u("请重新选择文件", "Select the file again."));
   }
 }

@@ -77,6 +77,7 @@ public class Main extends Activity {
       case "请输入金额，最多两位小数": return "Enter an amount with up to two decimal places.";
       case "请填写跨币转账的实际到账金额": return "Enter the amount received in the destination currency.";
       case "账户名重复": return "Wallet name already exists.";
+      case "请填写账户名称": return "Enter a wallet name (up to 30 characters).";
       case "请填写分类": return "Enter a category.";
       case "请先删除它的退款": return "Delete its refund first.";
       case "金额必须大于零": return "Amount must be positive.";
@@ -97,7 +98,7 @@ public class Main extends Activity {
     english=prefs.getBoolean("english",false);
     faces = new String[] {u("跟随主题", "Theme"), u("黑体", "Sans"), u("宋体", "Serif"), u("等宽", "Mono")};
     styles = new String[] {u("经典", "Classic"), u("妙绘", "Sketch"), u("极简", "Minimal")};
-    labels = new String[] {u("全部", "All"), u("支出", "Expense"), u("收入", "Income"), u("转账", "Transfer"), u("退款", "Refund"), u("账户", "Wallets"), u("预算", "Budget"), u("每月账单", "Monthly bill"), u("删除", "Delete")};
+    labels = new String[] {u("全部", "All"), u("支出", "Expense"), u("收入", "Income"), u("转账", "Transfer"), u("退款", "Refund"), u("账户", "Wallets"), u("预算", "Budget"), u("每月账单", "Monthly bill"), u("删除", "Delete"), u("账户改名", "Wallet renamed")};
   }
 
   int family() {
@@ -209,7 +210,7 @@ public class Main extends Activity {
   JSONObject data;
   final String[] currencies = "SGD MYR CNY USD EUR GBP HKD AUD CAD NZD THB".split(" ");
   final String[] kinds = {
-    "", "expense", "income", "transfer", "refund", "account", "budget", "rule", "void"
+    "", "expense", "income", "transfer", "refund", "account", "budget", "rule", "void", "rename"
   };
   String[] labels;
   String photo = "";
@@ -407,7 +408,7 @@ public class Main extends Activity {
   @Override
   public void onBackPressed() {
     if (data == null) super.onBackPressed();
-    else if (page == SETTINGS) go(pane.isEmpty() ? HOME : SETTINGS, "", -1);
+    else if (page == SETTINGS) go(pane.isEmpty() || pane.equals("bills") ? HOME : SETTINGS, "", -1);
     else if (starting()) {
       if (pane.isEmpty()) super.onBackPressed();
       else go(HOME, "", -1);
@@ -663,13 +664,17 @@ public class Main extends Activity {
 
   /** A row that opens something. Rows in one card share hairlines. */
   LinearLayout item(LinearLayout group, int key, String name, String value, Runnable fn) {
+    return item(group, key, name, value, fn, false);
+  }
+
+  LinearLayout item(LinearLayout group, int key, String name, String value, Runnable fn, boolean fullCard) {
     if (group.getChildCount() > 0) {
       View track = rule(group, line, 0);
       if (skin != 2) ((LinearLayout.LayoutParams) track.getLayoutParams()).leftMargin = dp(key > 0 ? 50 : 0);
     }
     LinearLayout row = box(group, true);
     row.setMinimumHeight(dp(58));
-    pad(row, 0, 7);
+    pad(row, fullCard && skin != 2 ? 14 : 0, fullCard ? 11 : 7);
     if (key > 0) badge(row, key, skin == 2 ? 24 : 38, soft, accent);
     // At large text sizes a long value goes under its name instead of squeezing it.
     boolean stacked = large() && name.length() + value.length() > 9;
@@ -686,7 +691,10 @@ public class Main extends Activity {
     arrow.setImageDrawable(icon(Look.RIGHT, 18, muted));
     arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     row.addView(arrow, dp(22), dp(18));
-    Look.touch(row, null, corner(false) / 2, ink, false);
+    if (fullCard && skin != 2) {
+      // The painted surface and its pressed state belong to the same view.
+      Look.touch(row, surface(paper, false, true), corner(false), ink, false);
+    } else Look.touch(row, null, fullCard ? corner(false) : corner(false) / 2, ink, false);
     row.setFocusable(true);
     row.setOnClickListener(v -> fn.run());
     return row;
@@ -1235,7 +1243,7 @@ public class Main extends Activity {
           fresh = s(p, "id");
           usual = null;
           if (k.equals("account")) currency = s(p, "category");
-          if (!s(p, "account").isEmpty()) {
+          if (!k.equals("rename") && !s(p, "account").isEmpty()) {
             currency = s(acc(s(p, "account")), "category");
             prefs.edit().putString("wallet", s(p, "account")).apply();
           }

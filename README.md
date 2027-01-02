@@ -11,9 +11,9 @@
 ## 可以试什么
 
 - 连续记录收支、分类、备注和单张图片。可对原支出退款，或通过追加撤销记录纠错。
-- 管理多账户与多币种。跨币转账需填写实际到账额。只支持两位小数，按币种分别汇总。
-- 查看预算、每月待记账单、筛选结果、月度图表与资产。周期账单由用户确认入账。
-- 在「设置 → 外观」选择经典、妙绘或极简，切换深浅色和独立字体。Android 的设置在首页右上角。妙绘标题使用本地站酷快乐体子集，正文使用系统无衬线字体，金额保留等宽数字。
+- 管理多账户与多币种。账户详情可改名、转账，跨币转账需填写实际到账额。只支持两位小数，按币种分别汇总。
+- 查看预算、每月待记账单、筛选结果、月度图表与资产。每月账单从明细页进入，由用户确认入账。
+- 在「设置 → 外观」选择经典、妙绘或极简，切换深浅色和独立字体。Android 的设置在首页右上角。妙绘标题使用本地站酷快乐体子集，正文使用系统无衬线字体，金额保留等宽数字。自定义分类可选择图标与颜色；样式属于设备显示偏好，不改变账目。
 
 ## 从源码运行
 
@@ -53,7 +53,7 @@ bash android.sh
 
 MeowLedger is a local-first personal ledger prototype. Its native Android app and desktop Web app share Java accounting rules. Each keeps a separate SQLite database. The UI is primarily in Simplified Chinese.
 
-Record expenses and income, attach a receipt, refund an expense or transfer funds between accounts. Enter the actual received amount for cross-currency transfers. Amounts use two decimal places. Reports keep currencies separate. Monthly bills require confirmation.
+Record expenses and income, attach a receipt or refund an expense. Open a wallet to rename it or transfer funds. Enter the actual received amount for cross-currency transfers. Amounts use two decimal places. Reports keep currencies separate. Monthly bills are available from the ledger page and require confirmation. Category icons and colors are local display preferences, not financial data.
 
 **Use synthetic data first.** Databases, receipts and exports contain plaintext. Keep them out of shared folders and public reports. The project provides manual backups and local stdio MCP tools. [Optional private sync](docs/SYNC.md) is a local experiment using a separate encrypted relay. It is off by default. Pairing offers foreground checks or manual sync. No Cloudflare resource or account is included. It has no hosted service, automatic sync, bank integration or built-in AI.
 

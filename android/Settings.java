@@ -32,9 +32,6 @@ final class Settings {
 
   private static void index(Main a) {
     LinearLayout g = group(a);
-    a.item(g, Look.REPEAT, a.u("每月账单", "Monthly bills"), a.list("rules").isEmpty() ? "" : "" + a.list("rules").size(),
-        () -> a.go(SETTINGS, "bills", 1));
-    g = group(a);
     a.item(g, Look.THEME, a.u("外观", "Appearance"), a.styles[a.skin], () -> a.go(SETTINGS, "look", 1));
     a.item(g, Look.GLOBE, a.u("语言", "Language"), a.english ? "English" : "简体中文", () ->
         a.choose(a.u("语言", "Language"), new String[] {"简体中文", "English"}, a.english ? 1 : 0, i -> {
@@ -161,7 +158,7 @@ final class Settings {
     }
     for (JSONObject r : rules) {
       LinearLayout c = a.card(a.main, a.paper), top = a.box(c, true);
-      if (a.skin != 2) a.badge(top, Look.category(s(r, "category")), 40, a.soft, a.accent);
+      if (a.skin != 2) CategoryStyle.badge(a, top, s(r, "category"), false, 40);
       LinearLayout words = a.box(top, false);
       a.expand(words);
       a.pad(a.text(words, s(r, "note").isEmpty() ? s(r, "category") : s(r, "note"), 16, a.ink, true), 0, 0);
@@ -217,7 +214,7 @@ final class Settings {
         String what = s(r, "note").isEmpty() ? s(r, "category") : s(r, "note");
         a.pad(a.text(words, a.label(s(r, "kind")) + (what.isEmpty() ? "" : " · " + what), 15, a.ink, false), 0, 0);
         a.pad(a.text(words, a.shortDay(LocalDate.parse(s(r, "day"))) + (a.posted(r).isEmpty() ? "" : " " + a.posted(r)), 13, a.muted, false), 0, 1);
-        if (!s(r, "kind").equals("void")) a.text(c, grouped(r, "amount"), 15, a.ink, false);
+        if (!Arrays.asList("void", "rename").contains(s(r, "kind"))) a.text(c, grouped(r, "amount"), 15, a.ink, false);
       }
       if (g.getChildCount() == 0) a.text(g, a.u("还没有记录", "Nothing yet"), 15, a.muted, false);
     });

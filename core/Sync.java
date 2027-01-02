@@ -209,6 +209,9 @@ final class Sync {
         Ledger.check(ledger.num("SELECT count(*) FROM records r JOIN sync_queue q ON q.id=r.id "+
             "WHERE kind='budget' AND category=? AND substr(day,1,7)=?",row[5],row[2].substring(0,7))==0,
             "同月预算冲突");
+      if(row[1].equals("rename"))
+        Ledger.check(ledger.num("SELECT count(*) FROM records r JOIN sync_queue q ON q.id=r.id "+
+            "WHERE kind='rename' AND account=?",row[3])==0,"账户名称冲突");
       if(row[1].equals("void"))
         Ledger.check(ledger.num("SELECT count(*) FROM records r JOIN sync_queue q ON q.id=r.id "+
             "WHERE r.link=? AND kind='expense'",row[9])==0,"账单停用与入账冲突");

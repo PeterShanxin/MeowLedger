@@ -441,8 +441,7 @@ public class Probe extends Instrumentation {
     ui(() -> ((TextView) get(app.currency)).setText(app.currency.equals("MYR") ? "SGD" : "MYR"));
     tap("添加");
     check(app.data.getJSONObject("totals").length() == 2, "second currency");
-    back();
-    tap("记一笔");
+    tap("QA-Travel · " + app.currency);
     tap("转账");
     keys("10");
     touchField("到账金额");
@@ -485,9 +484,11 @@ public class Probe extends Instrumentation {
     tap("外观");
     shot("look");
     back();
+    back();
     tap("每月账单");
     shot("bills-empty");
     back();
+    tap("设置");
     tap("关于妙记");
     shot("about");
     back();

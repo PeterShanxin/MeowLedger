@@ -461,6 +461,9 @@ public class AndroidSmoke {
       tap("保存");
       assertEquals("4210", app.data.getString("income"));
       tap("记一笔");
+      assertFalse(shown("转账"));
+      app.dialog.dismiss();
+      tap("QA-B · MYR");
       tap("转账");
       get("QA-B · MYR");
       get("QA-A · SGD");
@@ -476,6 +479,66 @@ public class AndroidSmoke {
       assertEquals("4210", app.data.getString("income"));
       assertEquals("0", app.data.getString("spent"));
       System.out.println("PASS native income, note, currency choice and MYR to SGD");
+    }
+  }
+
+  @Test
+  public void customCategoryAppearance() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      begin("QA");
+      tap("记一笔");
+      keys("12.3");
+      tap("自定义");
+      fill("分类名称", "摄影");
+      tap("图标 图片");
+      tap("颜色 紫色");
+      tap("使用");
+      assertEquals("12.3", ((EditText) get("金额")).getText().toString());
+      tap("保存");
+      assertEquals("摄影", Main.s(app.list("rows").get(0), "category"));
+      CategoryStyle style = CategoryStyle.get(app, "摄影");
+      assertEquals(Look.PICTURE, style.symbol("摄影", false));
+      assertEquals(3, style.hue);
+      assertEquals("1230", app.data.getString("spent"));
+      tap("记一笔");
+      assertTrue(get("摄影").performLongClick());
+      idle();
+      tap("颜色 蓝色");
+      tap("使用");
+      assertEquals(1, CategoryStyle.get(app, "摄影").hue);
+      app.dialog.dismiss();
+      assertEquals("1230", app.data.getString("spent"));
+      assertEquals("摄影", Main.s(app.list("rows").get(0), "category"));
+    }
+  }
+
+  @Test
+  public void renameWalletWithoutMovingEntries() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      begin("Cash");
+      String id = Main.s(app.list("accounts").get(0), "id");
+      app.ledger.call("add", Main.json("kind", "expense", "account", id, "category", "Food", "amount", "2"));
+      app.refresh();
+      idle();
+      tap("账户");
+      View title = get("Cash");
+      View card = title;
+      while (!card.isClickable()) card = (View) card.getParent();
+      assertTrue(card.getBackground() instanceof android.graphics.drawable.RippleDrawable);
+      assertEquals(0, ((View) card.getParent()).getPaddingLeft());
+      assertEquals(0, ((View) card.getParent()).getPaddingRight());
+      tap("Cash");
+      assertFalse(shown("转账"));
+      tap("编辑账户");
+      fill("账户名称", "Everyday");
+      tap("保存");
+      assertEquals(id, app.accountFilter);
+      assertEquals("Everyday", Main.s(app.acc(id), "note"));
+      assertEquals("200", app.data.getString("spent"));
+      tap("返回账户");
+      get("Everyday");
     }
   }
 
@@ -581,7 +644,6 @@ public class AndroidSmoke {
     try (var controller = Robolectric.buildActivity(Main.class).setup()) {
       app = controller.get();
       begin("QA");
-      tap("设置");
       tap("每月账单");
       tap("添加账单");
       keys("20");

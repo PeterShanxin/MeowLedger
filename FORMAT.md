@@ -9,15 +9,17 @@ UTF-8，单位为整数分的十进制字符串。所有字段均为字符串。
 |字段|含义|
 |---|---|
 |id|1 至 80 个英文字母、数字、短横线或下划线。标识稳定，跨端不得改写|
-|kind|account、expense、income、refund、transfer、budget、rule 或 void|
+|kind|account、expense、income、refund、transfer、budget、rule、rename 或 void|
 |day|本地 ISO 日期，预算取年月，周期规则取首次日期|
 |account、dest|账户 ID 与转入账户 ID。转账必须不同账户|
 |category|账户和预算用币种代码，其他用分类文本|
-|amount、received|整数分。received 只用于转账，同币种必须相等。账户期初可负，其余收支为正，撤销为零|
+|amount、received|整数分。received 只用于转账，同币种必须相等。账户期初可负，其余收支为正，撤销及改名为零|
 |note|账户名或备注。备注最长 300 个 UTF-16 代码单元|
 |link|退款引用支出、撤销引用原记录、周期入账引用规则|
 |pic|空字符串或 data:image/jpeg;base64, 与 data:image/png;base64, 的完整数据 URL|
 |stamp、origin|UTC 写入时间和来源 local、agent、template。导入保留来源|
+
+改名记录（rename）以 account 引用原账户 ID，note 为新名称，amount 为 0，其余账务字段为空或零。最新改名记录决定显示名称，原账目和币种不变。旧版仍可导入不含改名记录的备份；含改名记录的备份或同步需支持 rename 的新版，旧版会拒绝未识别记录，不会改写既有账目。
 
 按账本追加顺序存储，先有账户再有流水。导入预览先在事务中校验后回滚，确认导入再完整执行。相同 ID 且全部内容相同会跳过，冲突或约束失败整批回滚。日志包含撤销和所有预算版本，余额和图表从账务记录恢复。待审批队列与设备界面偏好不属已入账数据。前端只列出最近 100 项变更，完整历史在导出内。
 

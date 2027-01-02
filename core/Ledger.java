@@ -160,6 +160,15 @@ public final class Ledger {
     return a.isEmpty() || a.get(0)[0] == null ? 0 : Long.parseLong(a.get(0)[0]);
   }
 
+  // The journal remains immutable; the newest name event is a display projection.
+  static final String walletName = "COALESCE((SELECT n.note FROM records n WHERE n.kind='rename'"
+      + " AND n.account=r.id ORDER BY n.rowid DESC LIMIT 1),r.note)";
+
+  void uniqueWalletName(String currency, String name, String except) throws Exception {
+    check(num("SELECT count(*) FROM records r WHERE r.kind='account' AND r.category=? AND r.id<>? AND "
+        + walletName + "=?", currency, except, name) == 0, "账户名重复");
+  }
+
   static boolean isTxn(String k) {
     return Arrays.asList("expense", "income", "refund", "transfer").contains(k);
   }
@@ -234,10 +243,12 @@ public final class Ledger {
     if (!k.equals("refund") && !k.equals("expense")) check(l.isEmpty(), "关联类型不匹配");
     if (k.equals("account")) {
       check(code(c) && !n.trim().isEmpty() && n.length() <= 30 && a.isEmpty(), "请填写账户名称和支持的币种");
-      check(
-          num("SELECT count(*) FROM records WHERE kind='account' AND category=? AND note=?", c, n)
-              == 0,
-          "账户名重复");
+      uniqueWalletName(c, n, id);
+      return;
+    }
+    if (k.equals("rename")) {
+      check(v == 0 && c.isEmpty() && !n.trim().isEmpty() && n.length() <= 30, "请填写账户名称");
+      uniqueWalletName(currency(a), n, a);
       return;
     }
     check(v > 0, "金额必须大于零");
@@ -442,9 +453,10 @@ public final class Ledger {
     JSONArray accounts = new JSONArray();
     String live = " FROM records r INDEXED BY dates WHERE " + active + " AND " + tx;
     for (String[] row : db.query(
-        "SELECT " + lite + ",coalesce((SELECT value FROM balances b WHERE b.id=r.id),0)"
+        "SELECT " + lite + ",coalesce((SELECT value FROM balances b WHERE b.id=r.id),0)," + walletName
             + " FROM records r WHERE kind='account' ORDER BY rowid")) {
       JSONObject a = obj(row);
+      a.put("note", row[fields.length + 1]);
       accounts.put(a);
       String c = a.getString("category");
       long balance = Long.parseLong(row[fields.length]);

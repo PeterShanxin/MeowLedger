@@ -113,6 +113,9 @@ public class NarrowSmoke extends AndroidSmoke {
     tap("记一笔");
     fill("金额", "12345.67");
     frame(key + "-entry");
+    app.dialog.dismiss();
+    tap("账户");
+    tap("日常钱包 · SGD");
     tap("转账");
     frame(key + "-transfer");
     app.dialog.dismiss();
@@ -129,9 +132,11 @@ public class NarrowSmoke extends AndroidSmoke {
     tap("外观");
     frame(key + "-look");
     back();
+    back();
     tap("每月账单");
     frame(key + "-bills");
     back();
+    tap("设置");
     tap("关于妙记");
     frame(key + "-about");
     back();

@@ -210,8 +210,8 @@ final class Report {
       long cents = minor(map, n);
       LinearLayout row = a.box(card, true);
       a.pad(row, 0, 8);
-      int symbol = Look.category(n);
-      if (a.skin != 2 && !a.large()) a.badge(row, income && symbol == Look.TAG ? Look.INCOME : symbol, 38, a.soft, a.accent);
+      CategoryStyle look = CategoryStyle.get(a, n);
+      if (a.skin != 2 && !a.large()) CategoryStyle.badge(a, row, n, income, 38);
       LinearLayout info = a.box(row, false);
       a.expand(info);
       LinearLayout line = a.box(info, !a.large());
@@ -228,7 +228,7 @@ final class Report {
       LinearLayout track = a.box(info, true);
       track.setWeightSum(1);
       View fill = new View(a);
-      fill.setBackground(new Look.Surface(a.accent, a.skin == 2 ? 0 : a.dp(3), 0, 0, false));
+      fill.setBackground(new Look.Surface(look.color(a), a.skin == 2 ? 0 : a.dp(3), 0, 0, false));
       track.addView(fill, new LinearLayout.LayoutParams(0, a.dp(a.skin == 2 ? 3 : 6), Math.max(0, cents) / (float) most));
     }
   }

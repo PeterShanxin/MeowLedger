@@ -235,6 +235,14 @@ def scenario(test):
             b.add('refund',amount='3',link='meal')
         elif test=='rule':
             for x in [a,b]: x.add(link='rule')
+        elif test=='rename':
+            a.add('rename',amount='0',category='',note='Everyday')
+            a.sync(); b.sync()
+            for book in [a,b]:
+                view=book.post('view',month='2026-01',currency='SGD')
+                assert view['accounts'][0]['id']=='wallet' and view['accounts'][0]['note']=='Everyday'
+                assert view['spent']=='1000' and len(view['rows'])==1
+            for book,name in [(a,'Cash'),(b,'Daily')]: book.add('rename',amount='0',category='',note=name)
         elif test=='budget':
             for x,n in [(a,'80'),(b,'90')]: x.add('budget',amount=n,account='',category='SGD')
         a.sync()
@@ -249,5 +257,5 @@ def scenario(test):
         print('PASS conflict',test,st['problem'],flush=True)
 
 if __name__=='__main__':
-    for name in ['protocol','UI','race','quota','same','recovery','void','rule','budget','duplicate']:
+    for name in ['protocol','UI','race','quota','same','recovery','void','rule','budget','duplicate','rename']:
         scenario(name)

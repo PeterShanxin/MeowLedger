@@ -45,15 +45,16 @@ final class Wallets {
       v.setGravity(Gravity.CENTER_VERTICAL);
       a.moneyLine(v);
     }
-    LinearLayout group = a.card(a.main, a.paper);
-    a.pad(group, a.skin == 2 ? 0 : 14, 4);
-    for (JSONObject r : accounts)
+    for (JSONObject r : accounts) {
+      LinearLayout group = a.box(a.main, false);
+      ((LinearLayout.LayoutParams) group.getLayoutParams()).bottomMargin = a.dp(6);
       a.item(group, Look.WALLET, a.name(r), grouped(r, "balance"), () -> {
         a.accountFilter = s(r, "id");
         a.currency = s(r, "category");
         a.query = a.filter = a.selectedDay = "";
         a.go(HOME, "", 1);
-      });
+      }, true);
+    }
   }
 
   /** Time zone first. Many phones in Singapore or Malaysia use a mainland Chinese locale. */
@@ -70,6 +71,16 @@ final class Wallets {
 
   static void add(Main a) {
     form(a, a.sheet(a.u("添加账户", "Add wallet")), a.u("添加", "Add"));
+  }
+
+  static void edit(Main a, JSONObject wallet) {
+    LinearLayout b = a.sheet(a.u("编辑账户", "Edit wallet"));
+    EditText name = a.input(b, a.u("账户名称", "Wallet name"), s(wallet, "note"), false);
+    a.btn(b, a.u("保存", "Save"), true, () -> {
+      String next = a.val(name).trim();
+      if (next.equals(s(wallet, "note"))) { a.dialog.dismiss(); return; }
+      a.save(json("kind", "rename", "account", s(wallet, "id"), "note", next, "amount", "0"));
+    });
   }
 
   static void form(Main a, LinearLayout b, String done) {

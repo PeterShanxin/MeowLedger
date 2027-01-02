@@ -67,6 +67,7 @@ const translations={
   "未完成 · 请检查服务后重试": "Check the server and retry.",
   "请输入金额，最多两位小数": "Enter an amount with up to two decimal places.",
   "请填写跨币转账的实际到账金额": "Enter the amount received in the destination currency.",
+  "请填写账户名称": "Enter a wallet name (up to 30 characters).",
   "账户名重复": "Wallet name already exists.",
   "请填写分类": "Enter a category.",
   "请先撤销关联退款": "Reverse linked refunds first.",
@@ -95,6 +96,7 @@ function language(en){
   budget: u("预算", "Budget"),
   rule: u("周期", "Recurring"),
   void: u("撤销", "Reverse"),
+  rename: u("账户改名", "Wallet renamed"),
 };
   cats = [u("餐饮", "Food"), u("交通", "Travel"), u("购物", "Shop"), u("工资", "Salary"), u("居家", "Home"), u("娱乐", "Fun"), u("医疗", "Health"), u("其他", "Other")];
 
@@ -171,9 +173,41 @@ const paths = [
   "M3 7h18v13H3ZM3 7l14-4v4m4 5h-6v4h6",
   "M5 7h14l-4-4m4 14H5l4 4",
   "M4 7.5h9m5 0h2M4 16.5h2m5 0h9M15.5 5v5M8.5 14v5",
+  "M4 5h16v15H4ZM4 9h16M8 3v4m8-4v4",
+  "M12 20 4 12Q-1 4 7 4q3 0 5 4 2-4 5-4 8 0 3 8Z",
+  "M3 4q5-1 9 3 4-4 9-3v15q-5-1-9 3-4-4-9-3ZM12 7v15",
+  "M7 3h10v18H7ZM10 17h4",
+  "M3 9h18v12H3ZM2 5h20v4H2ZM12 5v16M12 5q-9-8-6 0m6 0q9-8 6 0",
+  "M3 12 11 10 13 3l3 0 0 7 5 2v2l-5 1v5l-3 1-2-6-8-1Z",
+  "M12 12q-7 0-7 5 0 5 7 2 7 3 7-2 0-5-7-5ZM4 9h.2M9 5h.2m6 0h.2m5 4h.2",
+  "M3 4h10l8 8-9 9-9-9ZM7 8h.2",
+  "M4 6h16v14H4ZM4 8l13-5v3M15 11h5v5h-5Z",
+  "M3 4h18v16H3ZM6 15l4-5 5 6 3-4 3 4M7 7h.2",
+  "M5 3h10l4 4v14H5ZM15 3v5h4M8 12h8m-8 4h8",
 ];
 const icon = (i) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${i === 7 ? 3.8 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`;
+// These are display preferences, not ledger records; they never change a category's identity.
+const categoryIcons=[7,0,1,2,4,5,13,14,15,16,17,18,19,20,3,21,22,23];
+const categoryIconZh=["自动","餐饮","交通","购物","居家","娱乐","日历","健康","学习","通讯","礼物","旅行","宠物","标签","收入","钱包","图片","文档"];
+const categoryIconEn=["Automatic","Food","Transport","Shopping","Home","Fun","Calendar","Health","Study","Phone","Gift","Travel","Pet","Tag","Income","Wallet","Image","Document"];
+const categoryHues=["","#1463a5","#825a02","#654da4","#126d67","#a64157","#58616c"];
+const categoryNight=["","#8dc8ff","#f0cb77","#cbb8ff","#8cddd3","#f9a7b5","#c0c9d0"];
+const categoryColorZh=["主题","蓝色","琥珀色","紫色","青色","珊瑚色","灰色"];
+const categoryColorEn=["Theme","Blue","Amber","Lavender","Teal","Coral","Gray"];
+function categoryStyle(name) {
+  const stored=(localStorage.getItem("categoryStyle:"+name)||"0:0").split(":").map(Number);
+  const valid=(v,max)=>Number.isInteger(v)&&v>=0&&v<max?v:0;
+  return [valid(stored[0],categoryIcons.length),valid(stored[1],categoryHues.length)];
+}
+function categoryColor(hue){return (dark?categoryNight:categoryHues)[hue]||"var(--a)";}
+function categoryAppearance(name){
+  const style=categoryStyle(name);
+  return '<details class="category-appearance"><summary>'+u("图标与颜色","Icon and color")+'</summary>'+
+    '<div class="category-preview" id="categoryPreview" aria-hidden="true"></div>'+
+    select("catIcon",u("图标","Icon"),u(categoryIconZh,categoryIconEn).map((x,i)=>[String(i),x]),String(style[0]))+
+    select("catHue",u("颜色","Color"),u(categoryColorZh,categoryColorEn).map((x,i)=>[String(i),x]),String(style[1]))+'</details>';
+}
 const button = (txt, action, cls = "soft") =>
   `<button type="button" class="${cls}" ${/^(skin|face|kind|cat|range|series):/.test(action)?'aria-pressed="'+(cls==="selected")+'"':""} data-a="${action}">${txt}</button>`;
 const opt = (ls, v) =>
@@ -196,11 +230,12 @@ const acct = (id) => data.accounts.find((a) => a.id === id),
 const sourceAmount = r => (r.kind === "transfer" ? acct(r.account).category + " " : "") + fmt(r.amount);
 
 function row(r) {
+  const style=categoryStyle(r.category);
   const i =
     r.kind === "transfer"
       ? 11
-      : r.kind === "income"
-        ? 3
+      : style[0] ? categoryIcons[style[0]]
+        : r.kind === "income" ? 3
         : allCategories.includes(r.category)
           ? allCategories.indexOf(r.category)%8
           : 7;
@@ -211,7 +246,7 @@ function row(r) {
   const plus = ["income", "refund"].includes(r.kind);
   const sign = plus || incoming ? "+" : r.kind === "transfer" && !walletTransfer ? "↔ " : "−";
   return button(
-    `<span class="ico t${i % 5}" aria-hidden="true">${icon(i)}</span><span class="grow"><strong>${esc(r.note || r.category)}</strong><small>${esc(r.kind === "transfer" ? acct(r.account).category + " → " + acct(r.dest).category : (r.kind === "refund" ? u("退款 · ", "Refund · ") : "") + (r.note ? r.category : ""))}${+r.pic ? u(" · 图", " · Image") : ""}</small></span><time title="${u("入账时间", "Posted")}">${clock}</time><b class="${plus ? "pos" : ""}">${sign}${fmt(incoming ? r.received : r.amount)}</b>`,
+    `<span class="ico t${i % 5}" aria-hidden="true"${style[1] && r.kind !== "transfer" ? ' style="color:'+categoryColor(style[1])+'"' : ''}>${icon(i)}</span><span class="grow"><strong>${esc(r.note || r.category)}</strong><small>${esc(r.kind === "transfer" ? acct(r.account).category + " → " + acct(r.dest).category : (r.kind === "refund" ? u("退款 · ", "Refund · ") : "") + (r.note ? r.category : ""))}${+r.pic ? u(" · 图", " · Image") : ""}</small></span><time title="${u("入账时间", "Posted")}">${clock}</time><b class="${plus ? "pos" : ""}">${sign}${fmt(incoming ? r.received : r.amount)}</b>`,
     "detail:" + r.id,
     "row",
   );
@@ -328,7 +363,8 @@ function breakdown(map) {
   let slices="",list="", from=0;
   for(const [i,[name,value]] of entries.entries()){
     const size=BigInt(value)>0n?100*Number(value)/Number(total):0;
-    const color="var(--slice"+i%6+")";
+    const hue=categoryStyle(name)[1];
+    const color=hue?categoryColor(hue):"var(--slice"+i%6+")";
     if(size) slices+='<circle cx="50" cy="50" r="40" pathLength="100" stroke="'+color+'" stroke-dasharray="'+size+' 100" stroke-dashoffset="-'+from+'"/>';
     from+=size;
     list+=metric('<span><i style="background:'+color+'"></i>'+esc(name)+'</span>',
@@ -474,9 +510,8 @@ function syncPanel(s, pair=false) {
 const menu = (title, rows) =>
   "<h2>" + title + "</h2>" +
   card(rows.map(([n, a]) => button(n + "<span aria-hidden=true>›</span>", a, "row menu")).join(""));
-function more() {
-  return (
-    '<div class="settings"><section><div id="appearance" style="display:contents">'+appearance()+'</div>'+button(english?'简体中文':'English','language','link')+'</section><section>'+line("<h2>"+u("每月账单", "Monthly bills")+"</h2>", button(u("＋ 新建", "＋ New"), "rule", "link")) +
+function monthlyBills() {
+  return '<section class="settings">'+ line("<h2>"+u("每月账单", "Monthly bills")+"</h2>", button(u("＋ 新建", "＋ New"), "rule", "link")) +
     card(
       data.rules
         .map((r) =>
@@ -490,8 +525,11 @@ function more() {
           ),
         )
         .join("") || "<small>"+u("暂无账单", "No bills")+"</small>",
-    ) +
-    "</section><section>" +
+    ) + '</section>';
+}
+function more() {
+  return (
+    '<div class="settings"><section><div id="appearance" style="display:contents">'+appearance()+'</div>'+button(english?'简体中文':'English','language','link')+'</section><section>' +
     menu(u("账本", "Ledger data"), [
       [u("导入账本", "Import"), "import"],
       [u("通用模板导入", "Import template"), "template"],
@@ -516,13 +554,17 @@ async function refresh() {
       button(
         icon([8, 9, 6, 10, 12][i]) + t,
         "page:" + i,
-        i === 2 ? "add" : page === i ? "active" : "",
+        i === 2 ? "add" : (page === i || page === 5 && i === 0) ? "active" : "",
       ),
     )
     .join("");
   $("nav .active")?.setAttribute("aria-current","page");
   view.innerHTML =
     (page === 3 ? "" : period()) +
+    (page === 0 && state.account ? line("<h2>"+esc(acct(state.account).note)+"</h2>",
+      button(u("编辑账户", "Edit wallet"), "editwallet:"+state.account, "link") +
+      (data.accounts.length > 1 ? button(u("转账", "Transfer"), "transfer:"+state.account, "link") : ""))
+      : page === 0 && data.accounts.length ? button(u("每月账单", "Monthly bills"), "page:5", "link") : "") +
     (page === 0
       ? !data.accounts.length
         ? card(
@@ -536,7 +578,7 @@ async function refresh() {
         ? stats()
         : page === 3
           ? assets()
-          : more());
+          : page === 5 ? monthlyBills() : more());
   bindTrend();
   bindDates();
   $(".calToggle")?.setAttribute("aria-expanded",String(calendarOpen));
@@ -611,8 +653,9 @@ function modal(title, html, submit, action = u("保存", "Save"), again = false)
 }
 const amount = (v) =>
   field("amount", u("金额", "Amount"), v, 'required inputmode="decimal" placeholder="0.00"');
-const add = async (p) => {
+const add = async (p, afterWrite) => {
   await api("add", p);
+  if (afterWrite) afterWrite();
   dlg.close();
   await change({
     currency:
@@ -636,9 +679,9 @@ function entry(kind = "expense", r = {}) {
     data.accounts[0].id;
   let c = r.category || (kind === "income" ? u("工资", "Salary") : u("餐饮", "Food"));
   const form =
-    (normal
+    (normal && !transfer
       ? '<div class="chips">' +
-        ["expense", "income", "transfer"]
+        ["expense", "income"]
           .map((k) =>
             button(kinds[k], "kind:" + k, k === kind ? "selected" : ""),
           )
@@ -662,7 +705,7 @@ function entry(kind = "expense", r = {}) {
             .map((k, i) => button(icon(i)+k, "cat:" + i, k === c ? "selected" : ""))
             .join("") +
           "</div>" +
-          field("category", u("分类", "Category"), c, "required maxlength=24")) +
+          field("category", u("分类", "Category"), c, "required maxlength=24")+categoryAppearance(c)) +
     '<div class="flex">' +
     field(
       "day",
@@ -676,7 +719,8 @@ function entry(kind = "expense", r = {}) {
       ? ""
       : "<label class=\"attach\"><span id=\"picname\">"+u("＋ 附加图片", "＋ Add image")+"</span>"+u("<input type=\"file\" id=\"photo\" aria-label=\"附图\" name=\"photo\" accept=\"image/png,image/jpeg\">", "<input type=\"file\" id=\"photo\" aria-label=\"Image\" name=\"photo\" accept=\"image/png,image/jpeg\">")+"</label>");
   modal(
-    kind === "rule" ? u("每月支出", "Monthly bill") : refund ? u("原单退款", "Refund") : u("记一笔", "Add"),
+    kind === "rule" ? u("每月支出", "Monthly bill") : refund ? u("原单退款", "Refund")
+      : transfer ? u("转账", "Transfer") : u("记一笔", "Add"),
     form,
     async (p, again) => {
       if (p.photo?.size) {
@@ -695,7 +739,16 @@ function entry(kind = "expense", r = {}) {
         if (!p.dest) throw Error(u("请先创建另一个账户并选择转入账户", "Create and select another wallet."));
       }
       if (refund) Object.assign(p, { link: r.id, account: a, category: c });
-      await add(p);
+      const style=p.catIcon==null?null:[Number(p.catIcon),Number(p.catHue)];
+      delete p.catIcon;delete p.catHue;
+      await add(p,style?()=>{
+        const storage="categoryStyle:"+p.category.trim();
+        // A local preference failure must not report a successfully posted entry as failed.
+        try {
+          if(style[0]||style[1])localStorage.setItem(storage,style.join(":"));
+          else localStorage.removeItem(storage);
+        } catch (_) { /* display only; the entry has already been saved */ }
+      }:null);
       if (again) entry(kind, p);
     },
     u("保存", "Save"),
@@ -706,17 +759,34 @@ function entry(kind = "expense", r = {}) {
       ($("#dest").innerHTML = opt(
         names().filter(([k]) => k !== e.target.value),
       ));
-  if ($("#category")) $("#category").oninput = () => {
-    sheet.querySelectorAll('[data-a^="cat:"]').forEach(el=>{
-      const active=el.textContent===$("#category").value;
-      el.classList.toggle("selected",active);
-      el.setAttribute("aria-pressed",String(active));
-    });
-  };
+  if ($("#category") && $("#catIcon")) {
+    const preview=()=>{
+      $("#categoryPreview").innerHTML=icon(categoryIcons[Number($("#catIcon").value)]??7);
+      $("#categoryPreview").style.color=categoryColor(Number($("#catHue").value));
+    };
+    $("#category").oninput = () => {
+      sheet.querySelectorAll('[data-a^="cat:"]').forEach(el=>{
+        const active=el.textContent===$("#category").value;
+        el.classList.toggle("selected",active);
+        el.setAttribute("aria-pressed",String(active));
+      });
+      const [i,h]=categoryStyle($("#category").value.trim());
+      $("#catIcon").value=String(i);$("#catHue").value=String(h);preview();
+    };
+    $("#catIcon").onchange=$("#catHue").onchange=preview;
+    preview();
+  }
   if ($("#photo"))
     $("#photo").onchange = (e) =>
       ($("#picname").textContent = e.target.files[0]?.name || u("＋ 附加图片", "＋ Add image"));
   $("#amount").focus();
+}
+function editWallet(id) {
+  const wallet = acct(id);
+  if (!wallet) return;
+  modal(u("编辑账户", "Edit wallet"), field("note", u("名称", "Name"), wallet.note, "required maxlength=30"),
+    (p) => p.note.trim() === wallet.note ? dlg.close() :
+      add({kind:"rename", account:id, note:p.note, amount:"0"}));
 }
 function account() {
   modal(
@@ -793,6 +863,8 @@ async function act(raw) {
     return change({q:"",kind:"",account:v,currency:acct(v).category,day:""});
   }
   if (a === "account") account();
+  if (a === "editwallet") return editWallet(v);
+  if (a === "transfer" && data.accounts.length > 1) return entry("transfer", {account:v});
   if(a==="skin"||a==="face"){
     if (a==="face" ? face===+v : skin===families[+v]) return;
     if(a==="face")face=+v;else skin=families[+v];
@@ -813,6 +885,7 @@ async function act(raw) {
   }
   if (a === "cat") {
     $("#category").value = cats[v];
+    $("#category").oninput?.();
     sheet
       .querySelectorAll('[data-a^="cat:"]')
       .forEach((b) => {b.classList.toggle("selected", b.dataset.a === raw);b.setAttribute("aria-pressed",String(b.dataset.a===raw));});

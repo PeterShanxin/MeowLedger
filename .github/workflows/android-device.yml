@@ -82,6 +82,8 @@ jobs:
           "$adb" shell input keyevent 82
           "$adb" shell settings put secure show_ime_with_hard_keyboard 1
           "$adb" shell settings put system accelerometer_rotation 0
+          # A slow launcher on a shared runner must not cover the app under test.
+          "$adb" shell settings put global hide_error_dialogs 1
           if [ "${{ matrix.buttons }}" = gesture ]; then
             "$adb" shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
           else

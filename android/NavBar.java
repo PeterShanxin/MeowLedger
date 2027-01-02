@@ -59,7 +59,7 @@ final class NavBar {
         ? new Look.Surface(a.paper, a.dp(31), a.line, a.dark ? a.dp(1) : 0, false)
         : a.skin == 1 ? new Look.Surface(a.paper, a.dp(29), a.line, a.dp(2), true)
         : new Look.Surface(a.bg, 0, a.ink, a.dp(1), false));
-    if (a.skin == 0 && !a.dark) pill.setElevation(a.dp(5));
+    if (a.skin == 0 && !a.dark) pill.setElevation(a.dp(3));
     pill.addOnLayoutChangeListener((v, l, t, r, b, wasL, wasT, wasR, wasB) -> {
       if (at >= 0 && r - l != wasR - wasL) pill.post(() -> place(false));
     });
@@ -114,7 +114,7 @@ final class NavBar {
       a.entry("expense", a.page == Main.HOME && !a.selectedDay.isEmpty()
           ? Main.json("day", a.selectedDay) : Main.json());
     });
-    if (a.skin == 0 && !a.dark) add.setElevation(a.dp(5));
+    if (a.skin == 0 && !a.dark) add.setElevation(a.dp(3));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(a.dp(62), a.dp(62));
     lp.leftMargin = a.dp(10);
     bar.addView(add, lp);

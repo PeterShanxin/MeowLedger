@@ -33,15 +33,16 @@ public class NarrowSmoke extends AndroidSmoke {
     for (int pass = 0; pass < 2; pass++) {
       v.measure(
           View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-          View.MeasureSpec.makeMeasureSpec(h, sheet ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY));
+          View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
       v.layout(0, 0, w, v.getMeasuredHeight());
       idle();
     }
     v.measure(
         View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(h, sheet ? View.MeasureSpec.AT_MOST : View.MeasureSpec.EXACTLY));
+        View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
     v.layout(0, 0, w, v.getMeasuredHeight());
     Bitmap bitmap = Bitmap.createBitmap(w, Math.max(1, v.getHeight()), Bitmap.Config.ARGB_8888);
+    if (sheet) bitmap.eraseColor(0xff888888);
     v.draw(new Canvas(bitmap));
     Files.createDirectories(Path.of(folder));
     try (var image = Files.newOutputStream(Path.of(folder + name + ".png"))) {

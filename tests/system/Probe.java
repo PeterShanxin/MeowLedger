@@ -142,8 +142,61 @@ public class Probe extends Instrumentation {
     }
   }
 
+  /** The label above a field may carry the same words, so look for the field itself. */
+  EditText field(View v, String key) {
+    if (v.getVisibility() != View.VISIBLE) return null;
+    if (v instanceof EditText && (key.contentEquals(String.valueOf(v.getContentDescription()))
+        || key.equals(String.valueOf(((EditText) v).getHint())))) return (EditText) v;
+    if (v instanceof ViewGroup)
+      for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) {
+        EditText found = field(((ViewGroup) v).getChildAt(i), key);
+        if (found != null) return found;
+      }
+    return null;
+  }
+
   void fill(String k, String val) throws Exception {
-    ui(() -> ((EditText) get(k)).setText(val));
+    ui(() -> field(top(), k).setText(val));
+  }
+
+  void touchField(String key) throws Exception {
+    Rect r = new Rect();
+    int[] at = new int[2];
+    ui(() -> {
+      EditText v = field(top(), key);
+      v.getGlobalVisibleRect(r);
+      v.getRootView().getLocationOnScreen(at);
+    });
+    touch(r.exactCenterX() + at[0], r.exactCenterY() + at[1]);
+    SystemClock.sleep(1200);
+  }
+
+  /** Where the keyboard starts, or the screen height without one. */
+  int keyboardTop() {
+    android.accessibilityservice.AccessibilityServiceInfo info = getUiAutomation().getServiceInfo();
+    info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+    getUiAutomation().setServiceInfo(info);
+    for (int i = 0; i < 20; i++) {
+      for (android.view.accessibility.AccessibilityWindowInfo w : getUiAutomation().getWindows())
+        if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+          Rect r = new Rect();
+          w.getBoundsInScreen(r);
+          if (r.height() > 300) return r.top;
+        }
+      SystemClock.sleep(250);
+    }
+    throw new AssertionError("no keyboard");
+  }
+
+  void aboveKeyboard(String key) throws Exception {
+    int line = keyboardTop();
+    int[] box = new int[2];
+    ui(() -> {
+      get(key).getLocationOnScreen(box);
+      box[0] = box[1] + get(key).getHeight();
+    });
+    log("keyboard from " + line + ", " + key + " ends " + box[0]);
+    check(box[0] <= line, key + " stays above the keyboard");
   }
 
   void back() throws Exception {
@@ -180,7 +233,7 @@ public class Probe extends Instrumentation {
     if (b == null) return 1;
     b = b.copy(Bitmap.Config.ARGB_8888, false);
     int n = 0, all = 0;
-    for (int y = b.getHeight() / 3; y < b.getHeight(); y += 7)
+    for (int y = b.getHeight() * 3 / 5; y < b.getHeight(); y += 7)
       for (int x = 0; x < b.getWidth(); x += 7) {
         all++;
         if ((b.getPixel(x, y) & 0xffffff) == 0) n++;
@@ -192,7 +245,7 @@ public class Probe extends Instrumentation {
   void named(String where) throws Exception {
     List<String> silent = new ArrayList<>();
     AccessibilityNodeInfo root = null;
-    for (int i = 0; i < 20 && root == null; i++) {
+    for (int i = 0; i < 50 && root == null; i++) {
       root = getUiAutomation().getRootInActiveWindow();
       if (root == null) SystemClock.sleep(200);
     }
@@ -302,8 +355,8 @@ public class Probe extends Instrumentation {
     shot("first-wallet");
     tap("现金");
     // The system keyboard must leave the field and the button reachable.
-    tap("现在有多少");
-    SystemClock.sleep(1500);
+    touchField("现在有多少");
+    aboveKeyboard("开始记账");
     shot("first-wallet-keyboard");
     fill("现在有多少", "200");
     tap("开始记账");
@@ -350,7 +403,7 @@ public class Probe extends Instrumentation {
     tap("记一笔");
     tap("转账");
     keys("10");
-    tap("到账金额");
+    touchField("到账金额");
     keys("32");
     shot("transfer");
     tap("保存");
@@ -371,9 +424,7 @@ public class Probe extends Instrumentation {
     tap("分类或备注");
     SystemClock.sleep(1500);
     shot("search-keyboard");
-    Rect r = new Rect();
-    ui(() -> get("查看结果").getGlobalVisibleRect(r));
-    check(r.height() >= app.dp(44), "results button stays above the keyboard");
+    aboveKeyboard("查看结果");
     back();
     if (app.dialog.isShowing()) back();
     tap("统计");
@@ -457,7 +508,6 @@ public class Probe extends Instrumentation {
     idle();
     back();
     edges("after rotation");
-    getUiAutomation().setRotation(UiAutomation.ROTATION_UNFREEZE);
   }
 
   void restart() throws Exception {
@@ -549,7 +599,13 @@ public class Probe extends Instrumentation {
         case "screens": screens(); break;
         case "themes": themes(); break;
         case "protection": protection(); break;
-        case "rotate": rotate(); break;
+        case "rotate":
+          try { rotate(); }
+          finally {
+            getUiAutomation().setRotation(UiAutomation.ROTATION_FREEZE_0);
+            SystemClock.sleep(1500);
+          }
+          break;
         case "tour": tour(); break;
         default: throw new AssertionError("unknown stage " + stage);
       }

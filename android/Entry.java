@@ -64,6 +64,13 @@ final class Entry {
     render();
   }
 
+  /** Lay the same draft out again, for another screen shape or theme. */
+  void again() {
+    keep();
+    amount = null;
+    open();
+  }
+
   private boolean transfer() { return kind.equals("transfer"); }
 
   private void keep() {

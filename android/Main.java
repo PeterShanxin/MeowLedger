@@ -45,7 +45,7 @@ public class Main extends Activity {
   boolean dark, auto, saving, loadingPhoto, calendarOpen, syncing;
   int face, line, soft;
   // Screen insets. Backgrounds reach the edge, controls stay inside.
-  int insetLeft, insetTop, insetRight, insetBottom;
+  int insetLeft, insetTop, insetRight, insetBottom, keyboard;
   String pane = "", fresh = "", drawn = "";
   // 1 deeper, -1 back, 2 sideways. Used once by the next draw.
   int motion;
@@ -312,7 +312,9 @@ public class Main extends Activity {
           insetLeft = i.getSystemWindowInsetLeft();
           insetTop = i.getSystemWindowInsetTop();
           insetRight = i.getSystemWindowInsetRight();
-          insetBottom = i.getSystemWindowInsetBottom();
+          // A sheet may bring up the keyboard. The bar behind it stays where it is.
+          insetBottom = Math.min(i.getSystemWindowInsetBottom(), i.getStableInsetBottom());
+          keyboard = i.getSystemWindowInsetBottom() - insetBottom;
           fit();
           return i;
         });
@@ -370,6 +372,15 @@ public class Main extends Activity {
     super.onConfigurationChanged(next);
     if (data != null) draw();
     else theme();
+    if (form == null || !dialog.isShowing()) return;
+    if (picker != null) picker.dismiss();
+    form.again();
+  }
+
+  /** A phone held sideways, or a short split window. */
+  boolean shallow() {
+    Configuration c = getResources().getConfiguration();
+    return c.screenHeightDp < 480 && c.screenWidthDp >= 560;
   }
 
   @Override
@@ -501,7 +512,7 @@ public class Main extends Activity {
     head.setPadding(side + insetLeft, insetTop + dp(4), side - dp(8) + insetRight, 0);
     boolean bar = nav.shown();
     main.setPadding(side + insetLeft, dp(4), side + insetRight,
-        insetBottom + dp(bar ? 104 : 28));
+        insetBottom + (bar ? dp(104) : keyboard + dp(28)));
     nav.fit(insetLeft, insetRight, insetBottom);
   }
 
@@ -724,7 +735,7 @@ public class Main extends Activity {
       dialog.dismiss();
     }
     form = null;
-    dialog = new Dialog(this, android.R.style.Theme_Material_Light_Dialog_NoActionBar) {
+    dialog = new Dialog(this, android.R.style.Theme_Material_Light_NoActionBar) {
       @Override public void dismiss() {
         if (isShowing()) closedAt = SystemClock.uptimeMillis();
         super.dismiss();
@@ -737,7 +748,7 @@ public class Main extends Activity {
   /** A second, smaller sheet above the current one: a list to choose from, or a question. */
   LinearLayout panel(String t) {
     if (picker != null) picker.dismiss();
-    picker = new Dialog(this, android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+    picker = new Dialog(this, android.R.style.Theme_Material_Light_NoActionBar);
     return raise(picker, t, false, false);
   }
 
@@ -746,6 +757,7 @@ public class Main extends Activity {
 
   /** Build a bottom sheet whose surface reaches under the system bar. */
   private LinearLayout raise(Dialog d, String t, boolean quick, boolean swap) {
+    boolean split = quick && shallow();
     LinearLayout frame = box(null, false);
     LinearLayout top = box(frame, true);
     top.setPadding(dp(20), dp(10), dp(8), 0);
@@ -759,33 +771,57 @@ public class Main extends Activity {
     sc.addView(body);
     pad(body, 20, quick ? 0 : 6);
     sc.setClipToPadding(false);
-    frame.addView(sc, new LinearLayout.LayoutParams(-1, quick ? 0 : -2, 1));
-    if (quick) footer = box(frame, false);
+    if (split) {
+      // A phone on its side has no height to spare, so the keys go beside the form.
+      LinearLayout pair = new LinearLayout(this);
+      frame.addView(pair, new LinearLayout.LayoutParams(-1, 0, 1));
+      pair.addView(sc, new LinearLayout.LayoutParams(0, -1, 1.15f));
+      ScrollView keys = new ScrollView(this);
+      footer = box(null, false);
+      keys.addView(footer);
+      pair.addView(keys, new LinearLayout.LayoutParams(0, -1, 1));
+    } else {
+      frame.addView(sc, new LinearLayout.LayoutParams(-1, quick ? 0 : -2, 1));
+      if (quick) footer = box(frame, false);
+    }
     GradientDrawable back = new GradientDrawable();
     back.setColor(bg);
     float rad = skin == 2 ? 0 : dp(skin == 1 ? 20 : 28);
     back.setCornerRadii(new float[] {rad, rad, rad, rad, 0, 0, 0, 0});
     if (skin == 2) back.setStroke(dp(1), ink);
     frame.setBackground(back);
-    d.setContentView(frame);
+    frame.setClickable(true);
+    frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    // The window covers the screen, so system bars and the keyboard measure the same on every version.
+    FrameLayout whole = new FrameLayout(this) {
+      @Override protected void onMeasure(int w, int h) {
+        ViewGroup.LayoutParams lp = frame.getLayoutParams();
+        int wide = MeasureSpec.getSize(w) - getPaddingLeft() - getPaddingRight();
+        int high = MeasureSpec.getSize(h) - getPaddingTop();
+        lp.width = Math.min(wide, dp(split ? 840 : 640));
+        lp.height = quick ? Math.min(high, dp(split || large() ? 2000 : 676) + frame.getPaddingBottom()) : -2;
+        super.onMeasure(w, h);
+      }
+    };
+    whole.addView(frame, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+    whole.setOnClickListener(v -> d.cancel());
+    whole.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    d.setContentView(whole);
     Window w = d.getWindow();
     w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-    w.setGravity(Gravity.BOTTOM);
+    w.setFormat(PixelFormat.TRANSLUCENT);
     w.setDimAmount(dark ? .62f : .42f);
     w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
     w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
     w.setWindowAnimations(swap ? 0 : android.R.style.Animation_InputMethod);
     edgeToEdge(w);
     bars(w);
-    frame.setOnApplyWindowInsetsListener((v, i) -> {
-      frame.setPadding(i.getSystemWindowInsetLeft(), 0, i.getSystemWindowInsetRight(),
-          Math.max(i.getSystemWindowInsetBottom(), dp(14)));
+    whole.setOnApplyWindowInsetsListener((v, i) -> {
+      whole.setPadding(i.getSystemWindowInsetLeft(), i.getSystemWindowInsetTop() + dp(split ? 0 : 8), i.getSystemWindowInsetRight(), 0);
+      frame.setPadding(0, 0, 0, Math.max(i.getSystemWindowInsetBottom(), dp(14)));
       return i;
     });
     d.show();
-    int high = getResources().getDisplayMetrics().heightPixels;
-    w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels, dp(640)),
-        quick ? Math.min(high, dp(large() ? 2000 : 676) + insetBottom) : -2);
     return body;
   }
 

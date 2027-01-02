@@ -62,8 +62,14 @@ content_ms() {
 middle() { sort -n "$1" | sed -n "$(( ($(wc -l < "$1") + 1) / 2 ))p"; }
 
 # The pictures sit in the app's private folder on this throwaway emulator.
-adb root >/dev/null
-adb wait-for-device
+# The first request can be dropped while a new emulator settles, so ask until it holds.
+for attempt in $(seq 10); do
+  adb root >/dev/null 2>&1 || true
+  timeout 60 adb wait-for-device
+  [ "$(adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ] && break
+  sleep 3
+done
+test "$(adb shell id -u | tr -d '\r')" = 0
 pull_shots() { adb pull "/data/data/$app/files/shots" "$out/" >/dev/null || true; }
 
 adb install "$out/probe.apk"

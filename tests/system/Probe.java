@@ -122,11 +122,18 @@ public class Probe extends Instrumentation {
         if (over > 0) app.scroll.scrollBy(0, over);
       }
     });
-    ui(() -> {
-      View v = get(key);
-      if (!v.getGlobalVisibleRect(r)) throw new AssertionError("out of reach " + key);
-      v.getRootView().getLocationOnScreen(at);
-    });
+    // A keyboard on its way in or out moves the sheet, so wait until the control stays put.
+    Rect before = new Rect();
+    for (int still = 0, i = 0; still < 2 && i < 30; i++) {
+      before.set(r);
+      ui(() -> {
+        View v = get(key);
+        if (!v.getGlobalVisibleRect(r)) throw new AssertionError("out of reach " + key);
+        v.getRootView().getLocationOnScreen(at);
+      });
+      still = before.equals(r) ? still + 1 : 0;
+      SystemClock.sleep(120);
+    }
     touch(r.exactCenterX() + at[0], r.exactCenterY() + at[1]);
   }
 
@@ -445,8 +452,8 @@ public class Probe extends Instrumentation {
     shot("wallets");
     tap("添加账户");
     shot("wallet-form");
-    back();
-    back();
+    while (app.dialog.isShowing()) back();
+    tap("明细");
     tap("设置");
     shot("settings");
     named("settings");

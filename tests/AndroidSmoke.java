@@ -235,6 +235,41 @@ public class AndroidSmoke {
     }
   }
 
+  /** A book being written cannot be walked away from, and its result always arrives. */
+  @Test
+  public void importCannotBeClosedHalfway() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      idle();
+      for (String file : new String[] {"small.zip", "later.zip"}) {
+        int before = app.list("rows").size();
+        app.onActivityResult(13, android.app.Activity.RESULT_OK, new android.content.Intent()
+            .setData(android.net.Uri.fromFile(new java.io.File("build/import/" + file))));
+        idle();
+        CountDownLatch slow = new CountDownLatch(1);
+        app.worker.submit(() -> slow.await(20, TimeUnit.SECONDS));
+        get("确认导入").performClick();
+        Dialog busy = app.dialog;
+        get("正在导入…");
+        View sheet = busy.getWindow().getDecorView();
+        assertNull(find(sheet, "关闭"));
+        busy.onBackPressed();
+        ((ViewGroup) busy.findViewById(android.R.id.content)).getChildAt(0).performClick();
+        assertTrue(busy.isShowing());
+        // Even if the system takes the sheet away, the page must show what was written.
+        if (file.equals("later.zip")) busy.dismiss();
+        slow.countDown();
+        idle();
+        assertFalse(busy.isShowing());
+        assertFalse(app.starting());
+        assertTrue(ShadowToast.getTextOfLatestToast(), ShadowToast.getTextOfLatestToast().startsWith("已新增 "));
+        assertTrue(file, app.list("rows").size() > 0);
+        if (before > 0) assertNotEquals(before, app.list("rows").size());
+        ShadowToast.reset();
+      }
+    }
+  }
+
   public static final class Pictures extends android.content.ContentProvider {
     @Override public boolean onCreate() { return true; }
     @Override public String getType(android.net.Uri uri) { return "image/png"; }

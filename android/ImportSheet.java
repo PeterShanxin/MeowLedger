@@ -76,11 +76,7 @@ final class ImportSheet {
     String title=write?u("正在导入…","Importing…"):u("正在检查…","Checking…");
     LinearLayout busy=sheet(title);
     Dialog current=a.dialog;
-    if(write){
-      current.setCancelable(false);
-      busy.removeAllViews();
-      a.text(busy,title,17,a.ink,true);
-    }
+    if(write)a.hold();
     ProgressBar progress=new ProgressBar(a);
     progress.setContentDescription(title);
     progress.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -99,8 +95,10 @@ final class ImportSheet {
             a.statusText(e.getMessage()) : u("无法读取文件，请核对格式","Cannot read file. Check the format."));
       }
     },r->{
-      if(current!=a.dialog || !current.isShowing())return;
-      current.dismiss();
+      boolean open=current==a.dialog && current.isShowing();
+      // A finished write always shows its result, even if something else closed the sheet.
+      if(!open && !write)return;
+      if(open)current.dismiss();
       if(r.has("problem")){
         LinearLayout b=sheet(u("未导入","Nothing imported"));
         a.text(b,s(r,"problem"),16,a.ink,false);

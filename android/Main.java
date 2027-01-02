@@ -780,6 +780,15 @@ public class Main extends Activity {
 
   /** The row above a quick sheet's scrolling part: a title, or the entry type choice. */
   LinearLayout crown;
+  private View closer, scrim;
+
+  /** Keep the current sheet up until its work is done. Back, the cross and the shade all stop closing it. */
+  void hold() {
+    dialog.setCancelable(false);
+    closer.setVisibility(View.GONE);
+    scrim.setOnClickListener(null);
+    scrim.setClickable(false);
+  }
 
   /** Build a bottom sheet whose surface reaches under the system bar. */
   private LinearLayout raise(Dialog d, String t, boolean quick, boolean swap) {
@@ -791,7 +800,7 @@ public class Main extends Activity {
     expand(name);
     if (quick) crown = name;
     if (!t.isEmpty()) headline(text(name, t, 20, ink, true), 20);
-    iconButton(top, Look.CLOSE, u("关闭", "Close"), d::dismiss);
+    closer = iconButton(top, Look.CLOSE, u("关闭", "Close"), d::dismiss);
     ScrollView sc = new ScrollView(this);
     LinearLayout body = box(null, false);
     sc.addView(body);
@@ -830,6 +839,7 @@ public class Main extends Activity {
       }
     };
     whole.addView(frame, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+    scrim = whole;
     whole.setOnClickListener(v -> d.cancel());
     whole.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     d.setContentView(whole);

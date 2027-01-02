@@ -6,7 +6,7 @@ import android.view.*;
 import android.widget.*;
 import java.time.*;
 import java.util.*;
-import java.util.function.Consumer;
+import java.util.function.*;
 import org.json.JSONObject;
 import static paw.Main.*;
 
@@ -114,6 +114,8 @@ final class Home {
   /** Month and year choice live with the days, so looking back never leaves the page. */
   private static void calendar(Main a) {
     LinearLayout box = a.card(a.main, a.paper);
+    // Seven columns of money need the width more than the card needs its margin.
+    if (a.skin != 2) a.pad(box, 4, 8);
     LinearLayout bar = a.box(box, true);
     boolean year = yearView;
     a.iconButton(bar, Look.LEFT, year ? a.u("上一年", "Previous year") : a.u("上个月", "Previous month"),
@@ -188,6 +190,10 @@ final class Home {
     LinearLayout week = null;
     int slots = (lead + month.lengthOfMonth() + columns - 1) / columns * columns;
     JSONObject earned = a.data.optJSONObject("earnings"), spent = a.data.optJSONObject("days");
+    int across = a.dp(config.screenWidthDp) - a.insetLeft - a.insetRight - 2 * a.gutter()
+        - box.getPaddingLeft() - box.getPaddingRight();
+    // A cut figure would be a wrong figure, so leave a little air.
+    float room = across / columns - a.dp(1);
     for (int i = 0; i < slots; i++) {
       if (i % columns == 0) week = a.box(box, true);
       int n = i - lead + 1;
@@ -204,12 +210,18 @@ final class Home {
       number.setGravity(Gravity.CENTER);
       a.pad(number, 0, 0);
       if (totals) {
-        TextView money = a.text(cell, filled ? brief(value, a.english) : "", 11,
-            selected ? a.paper : value > 0 ? a.accent : a.muted, false);
+        TextView money = a.text(cell, "", 11, selected ? a.paper : value > 0 ? a.accent : a.muted, false);
         money.setGravity(Gravity.CENTER);
         a.pad(money, 0, 0);
         money.setMinHeight(a.dp(16));
         a.moneyLine(money);
+        if (filled) {
+          // Measure at the smallest size that moneyLine may choose. It works in whole pixels.
+          android.text.TextPaint least = new android.text.TextPaint(money.getPaint());
+          least.setTextSize((float) Math.ceil(android.util.TypedValue.applyDimension(
+              android.util.TypedValue.COMPLEX_UNIT_SP, 10, a.getResources().getDisplayMetrics())));
+          money.setText(brief(value, a.english, t -> least.measureText(t) <= room));
+        }
         money.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       }
       cell.setMinimumHeight(a.dp(50));
@@ -232,17 +244,26 @@ final class Home {
     }
   }
 
-  /** Calendar cells show whole units, then 万 or k. The list keeps the exact cents. */
-  static String brief(long cents, boolean english) {
+  /**
+   * The exact amount whenever the cell has room for it. A longer one is shortened step by step,
+   * and any rounding says so with ≈. The list and the spoken label always keep the cents.
+   */
+  static String brief(long cents, boolean english, Predicate<String> fits) {
     long n = Math.abs(cents);
-    String sign = cents < 0 ? "−" : cents > 0 ? "+" : "";
-    long unit = english ? 100000 : 1000000;
-    if (n >= (english ? 1000000 : unit)) {
-      long tenths = Math.round(n / (unit / 10.0));
-      String shown = tenths >= 1000 ? "" + Math.round(tenths / 10.0) : tenths / 10 + (tenths % 10 == 0 ? "" : "." + tenths % 10);
-      return sign + shown + (english ? "k" : "万");
-    }
-    return sign + (n < 100 ? Ledger.money(n) : "" + Math.round(n / 100.0));
+    String sign = cents < 0 ? "−" : cents > 0 ? "+" : "", exact = Ledger.money(n);
+    if (n % 100 == 0) exact = exact.substring(0, exact.length() - 3);
+    String shown = sign + exact;
+    if (fits.test(shown)) return shown;
+    long[] units = english ? new long[] {100, 100000, 100000000, 100000000000L} : new long[] {100, 1000000, 10000000000L};
+    String[] names = english ? new String[] {"", "k", "M", "B"} : new String[] {"", "万", "亿"};
+    for (int i = 0; i < units.length && n >= units[i] - units[i] / 20; i++)
+      for (int part = i == 0 ? 1 : 10; part > 0; part /= 10) {
+        long step = units[i] / part, count = n / step + (n % step * 2 >= step ? 1 : 0);
+        String number = count / part + (count % part == 0 ? "" : "." + count % part);
+        shown = (count * step == n ? "" : "≈") + sign + number + names[i];
+        if (fits.test(shown)) return shown;
+      }
+    return shown;
   }
 
   private static void entries(Main a) {

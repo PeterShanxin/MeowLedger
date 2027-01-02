@@ -71,7 +71,7 @@ public class NarrowSmoke extends AndroidSmoke {
       if (last >= 0 && l.getLineEnd(last) < t.length()) faults.add(name + ": cut text " + what);
       else if (last >= 0 && t.getEllipsize() == null && t.getMaxLines() != 1 && l.getLineBottom(last) > t.getHeight() + app.dp(1))
         faults.add(name + ": clipped text " + what);
-      if (last >= 0 && what.matches("[+−]?[0-9,]+[.][0-9]{2}") && (last > 0 || l.getLineWidth(0) > t.getWidth() - t.getPaddingLeft() - t.getPaddingRight() + 1.1f))
+      if (last >= 0 && what.matches("≈?[+−]?[0-9,]+([.][0-9]+)?[万亿kMB]?") && (last > 0 || l.getLineWidth(0) > t.getWidth() - t.getPaddingLeft() - t.getPaddingRight() + 1.1f))
         faults.add(name + ": amount does not fit " + what);
     }
     if (v instanceof ViewGroup)
@@ -144,6 +144,36 @@ public class NarrowSmoke extends AndroidSmoke {
     app.dark = dark;
     app.go(Main.HOME, "", 0);
     idle();
+  }
+
+  /** The widths where seven columns are tightest, with small, awkward and very large days. */
+  @Test @Config(qualifiers = "zh-rCN-w360dp-h800dp-440dpi")
+  public void calendarAt360() throws Exception { calendarKeepsEveryDigit(); }
+
+  @Test @Config(qualifiers = "zh-rCN-w392dp-h800dp-440dpi")
+  public void calendarAt392() throws Exception { calendarKeepsEveryDigit(); }
+
+  void calendarKeepsEveryDigit() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      begin("QA");
+      wallet("big", "大额", "SGD", "0");
+      String[] days = {"8.90", "22.70", "61.50", "35", "1234.56", "9999.99", "10000", "12345.67", "88888.88", "123456.78",
+          "999999.99", "1234567.89", "8888888.88", "99999999.99", "100000000", "888888888.88"};
+      for (int i = 0; i < days.length; i++)
+        app.ledger.call("add", Main.json("kind", i % 2 == 0 ? "expense" : "income", "account", "big", "amount", days[i],
+            "category", "QA", "note", "", "day", app.month + String.format("-%02d", i + 1)));
+      app.calendarOpen = true;
+      app.refresh();
+      for (boolean english : new boolean[] {false, true})
+        for (int skin = 0; skin < 3; skin++) {
+          app.english = english;
+          style(skin, false);
+          frame("money-" + skin + english);
+        }
+      assertTrue(String.join("\n", faults), faults.isEmpty());
+      if (!app.large()) get("+22.70");
+    }
   }
 
   @Test

@@ -132,11 +132,16 @@ public class AndroidSmoke {
 
   @Test
   public void calendarAmountsAreNeverCut() {
-    String[][] zh = {{"1", "+0.01"}, {"-99", "−0.99"}, {"-4600", "−46"}, {"278500", "+2785"}, {"999999", "+10000"},
-        {"1000000", "+1万"}, {"-1234567", "−1.2万"}, {"123456789012", "+123457万"}, {"0", "0.00"}};
-    for (String[] c : zh) assertEquals(c[1], Home.brief(Long.parseLong(c[0]), false));
-    assertEquals("−12.3k", Home.brief(-1234567, true));
-    assertEquals("+9999", Home.brief(999900, true));
+    // Exact while it fits. The cell of an ordinary phone holds about eight characters.
+    String[][] zh = {{"1", "+0.01"}, {"-99", "−0.99"}, {"-890", "−8.90"}, {"-2270", "−22.70"}, {"-6150", "−61.50"},
+        {"-4600", "−46"}, {"278500", "+2785"}, {"-123456", "−1234.56"}, {"0", "0"}, {"999999", "+9999.99"},
+        {"1000000", "+10000"}, {"-1234567", "≈−12346"}, {"123456789", "≈+123.5万"}, {"200000000", "+2000000"},
+        {"12345678900", "≈+12346万"}, {"9999999999", "≈+10000万"}, {"123456789012", "≈+12.3亿"}};
+    for (String[] c : zh) assertEquals(c[1], Home.brief(Long.parseLong(c[0]), false, t -> t.length() <= 8));
+    assertEquals("≈+10000", Home.brief(999999, false, t -> t.length() <= 7));
+    assertEquals("≈−123k", Home.brief(-12345678, true, t -> t.length() <= 7));
+    assertEquals("+20k", Home.brief(2000000, true, t -> t.length() <= 5));
+    assertEquals("≈+1.2M", Home.brief(123456789, true, t -> t.length() <= 6));
   }
 
   @Test

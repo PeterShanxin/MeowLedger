@@ -86,7 +86,7 @@ public final class Local implements Ledger.Store, AutoCloseable {
   }
 
   // Only an enum triplet in a private sidecar; never part of a ledger, export or MCP.
-  static JSONObject appearance(Path file, JSONObject args) throws IOException {
+  static synchronized JSONObject appearance(Path file, JSONObject args) throws IOException {
     if (args.has("value")) {
       String v = args.optString("value");
       if (!v.matches("[012][01][0123]")) throw new IOException("外观选项无效");
@@ -108,6 +108,7 @@ public final class Local implements Ledger.Store, AutoCloseable {
   }
 
   static void serve(Ledger ledger, Path preferences) throws Exception {
+    Sync sync = new Sync(ledger);
     HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 8);
     String host = "127.0.0.1:" + s.getAddress().getPort(),
         token = UUID.randomUUID().toString() + UUID.randomUUID();
@@ -125,16 +126,23 @@ public final class Local implements Ledger.Store, AutoCloseable {
             if (path.startsWith("/api/")
                 && x.getRequestMethod().equals("POST")
                 && ("Bearer " + token).equals(h.getFirst("Authorization"))) {
-              int limit = Ledger.LIMIT * 3;
+              int limit = path.equals("/api/sync") ? 4096 : Ledger.LIMIT * 3;
               byte[] b = x.getRequestBody().readNBytes(limit + 1);
               Ledger.check(b.length <= limit, "请求过大");
               JSONObject p = new JSONObject(new String(b, StandardCharsets.UTF_8));
+              if (path.equals("/api/sync") && Boolean.TRUE.equals(p.opt("confirm"))
+                  && List.of("off","lock","pair","auto").contains(p.optString("op"))) sync.auto.pause();
+              if (path.equals("/api/sync") && "visible".equals(p.optString("op"))) {
+                sync.auto.foreground(Boolean.TRUE.equals(p.opt("visible"))?50000:0);
+                p = new JSONObject();
+              }
               reply(
                   x,
                   200,
                   "application/json",
                   (path.equals("/api/appearance")
                           ? appearance(preferences, p)
+                          : path.equals("/api/sync") ? sync.call(p)
                           : ledger.call(path.substring(5), p))
                       .toString());
             } else if (path.equals("/journal.ttf") && x.getRequestMethod().equals("GET")) {
@@ -163,6 +171,7 @@ public final class Local implements Ledger.Store, AutoCloseable {
                 new JSONObject().put("error", Objects.toString(e.getMessage(), "请求错误")).toString());
           }
         });
+    s.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(4));
     s.start();
     System.out.println("http://" + host + "/#" + token);
   }

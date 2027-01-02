@@ -34,3 +34,7 @@ Copyright 2018 The ZCOOL KuaiLe Project Authors (https://github.com/googlefonts/
 使用 fontTools 4.61.1 从源字体保留 47 个固定简体标题汉字、52 个拉丁英文字母及空格，去除未用字形、提示和排版表并改内部名称为 Pocket Journal Titles。android/assets/journal.ttf 共 12,528 字节，SHA-256 为 `ac233cb81abe35cda8298feff79b6b6baeb389e094ec1ceb132914ff56900d66`。用 `python3 tests/subset_titles.py 原始字体路径` 可选重建，再以 `python3 tests/check_titles.py` 检查。上游分支可能更新，需使用摘要相符的文件。日常编译与运行无需 fontTools。
 
 Android 从 assets 读取，Web 通过应用自身的本机回环地址提供同一文件。只有妙绘跟随主题时的字标和固定标题使用子集。正文和输入保留系统字库，未覆盖字形使用设备回退，金额用系统等宽字体。无外部字体服务。
+
+## Optional relay development
+
+[Miniflare 4.20250927.0](https://www.npmjs.com/package/miniflare/v/4.20250927.0) (MIT) runs Workers locally with [workerd](https://github.com/cloudflare/workerd) 1.20250927.0 (Apache-2.0). Development only. The npm registry origins, transitive packages and integrity digests are in relay/package-lock.json. About 147 MiB installed on this Linux x86-64 test host. No npm dependency is bundled in Android or the desktop app. The Worker module uses the platform Durable Object and Web Crypto APIs. The clients use platform JCA. Offline ledger use needs no relay or Node.js.

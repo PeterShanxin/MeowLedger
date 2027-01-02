@@ -44,6 +44,12 @@ public final class Ledger {
     db.run("CREATE INDEX IF NOT EXISTS links ON records(link,kind)");
     db.run("CREATE INDEX IF NOT EXISTS kinds ON records(kind,account)");
     db.run("CREATE TABLE IF NOT EXISTS pending(id TEXT PRIMARY KEY,body TEXT)");
+    // Keep network state out of paw/1. The trigger covers imports and approved proposals too.
+    db.run("CREATE TABLE IF NOT EXISTS sync_state(vault TEXT PRIMARY KEY,endpoint TEXT,n INTEGER,"+
+        "tip TEXT,enabled INTEGER,problem TEXT,incoming TEXT,seed INTEGER)");
+    db.run("CREATE TABLE IF NOT EXISTS sync_queue(id TEXT PRIMARY KEY,packet TEXT)");
+    db.run("CREATE TRIGGER IF NOT EXISTS queue_record AFTER INSERT ON records "+
+        "WHEN EXISTS(SELECT 1 FROM sync_state) BEGIN INSERT INTO sync_queue(id) VALUES(NEW.id); END");
     // Rebuildable projection. Updates and reversals share the journal transaction.
     db.begin();
     boolean ok = false;
@@ -541,6 +547,8 @@ public final class Ledger {
         .put("sha256", expected);
   }
 
+  Runnable committed = () -> {};
+
   public synchronized JSONObject call(String op, JSONObject p) throws Exception {
     db.begin();
     boolean commit = false;
@@ -550,6 +558,8 @@ public final class Ledger {
       return out;
     } finally {
       db.end(commit);
+      if(commit && (op.equals("add") || op.equals("decide") || op.equals("import")))
+        committed.run();
     }
   }
 

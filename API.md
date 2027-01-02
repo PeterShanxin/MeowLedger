@@ -50,3 +50,7 @@ HTTP POST /api/操作名，UTF-8 JSON。进程启动时的临时凭据通过链�
 ## 本机显示偏好
 
 受相同主机、来源及临时凭据约束的 POST /api/appearance 仅供本机 Web 界面使用。空对象读取，参数 value 为三位字符，依次对应主题 0–2、深色 0–1、字体 0–3，字体 0 为跟随主题。只允许预定义组合。未配置时返回空字符串。以单独的本地偏好文件保存，无账目访问能力。该操作没有加入 MCP 工具或 Android 账务接口。
+
+## 私人同步
+
+仅本机 Web 管理接口 POST /api/sync。请求上限 4096 字节。空对象查询状态。pair 需 endpoint、token、key 和布尔 confirm。已有本机记录首次上传至空库还需明确 seed。pair 可显式传 auto 为 true，省略时仅手动同步。run、off、lock 及 auto 都要求布尔 confirm 为 true。auto 另传布尔 auto 选择模式。visible 另传布尔 visible 刷新或取消前台有效期，无法启用或解锁同步。结果含 state、message、problem、n、pending，另有 automatic、running、retryMs 和 checkedAt（本机 Unix 毫秒，0 表示本会话尚未核对），不回传凭据。checked 只表示上次完成时的进度，more 需要继续。中断后重试。详见 [同步说明](docs/SYNC.md)。MCP 无同步、配对或读取密钥接口。Android 直接调用相同的 Sync 类。

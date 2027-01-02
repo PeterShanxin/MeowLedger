@@ -612,3 +612,13 @@ dialog #amount,.paint #amount,.min #amount{font-size:31px;letter-spacing:0;line-
  .paint .chips button,.min .chips button{letter-spacing:0}
  .paint .flex label,.min .flex label{letter-spacing:normal}
 }
+
+.sync-actions {display:grid;gap:10px;margin-top:20px}
+button.primary:hover{background:var(--a);color:var(--paper)}
+
+.autoChoice {display:flex;align-items:center;gap:10px;min-height:48px}
+dialog .autoChoice input {width:22px;height:22px;min-height:22px;margin:0;box-shadow:none;accent-color:var(--a)}
+
+#syncHelp summary {cursor:pointer;line-height:1.5;padding:13px 0;min-height:48px;color:var(--a);font-weight:600}
+#syncHelp p {margin:0 0 12px}
+#syncSummary p {margin:8px 0 0}

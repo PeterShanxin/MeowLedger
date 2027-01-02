@@ -42,3 +42,7 @@ Only use an empty, disposable Android 9 x86 AVD with the Android platform tools 
 Describe the affected user flow. List reproducible commands, results and unverified cases. Use matching synthetic data for before-and-after screenshots or performance claims. Document format compatibility and recovery for data changes. Check licenses when adding assets or dependencies.
 
 请使用独立测试目录和模拟账本。修改账务时核对小数精度、失败回滚、重复导入和逐币余额。界面改动请补窄屏、长中文和深浅色对照。写明无法验证的情况。
+
+## Private relay integration
+
+After the standard Linux setup, use Node.js 24 and run `npm ci --prefix relay --ignore-scripts --no-audit --no-fund` followed by `bash scripts/sync-test.sh`. The tests start their own loopback Miniflare instances on port 8787. Stop any other test instance first. Only synthetic device secrets and disposable stores are used. See [SYNC](docs/SYNC.md) for offline setup, conflict and recovery instructions.

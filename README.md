@@ -4,7 +4,7 @@
 
 [English](#english) · [数据格式](FORMAT.md) · [本机 API 与 MCP](API.md) · [安全说明](SECURITY.md) · [参与开发](CONTRIBUTING.md)
 
-妙记是一款本地记账工具。Android 和桌面 Web 共用 Java 账务规则，各自使用独立的 SQLite 账本。界面以简体中文为主。运行时无需账号、订阅、银行授权或联网字体。项目没有自动同步、远程 MCP、银行连接、内置 AI 或第三方统计。
+妙记是一款本地记账工具。Android 和桌面 Web 共用 Java 账务规则，各自使用独立的 SQLite 账本。界面以简体中文为主。运行时无需账号、订阅、银行授权或联网字体。[私人同步候选](docs/SYNC.md) 默认关闭，需管理员离线分发凭据，可选前台自动或手动核对。项目没有远程 MCP、银行连接、内置 AI 或第三方统计。
 
 > 这是测试原型。请先使用虚构数据。数据库、图片和导出的 CSV / JSON 都是明文。不要把运行目录放进同步盘。不要公开启动链接、账本、截图或收据。
 
@@ -55,7 +55,7 @@ MeowLedger is a local-first personal ledger prototype. Its native Android app an
 
 Record expenses and income, attach a receipt, refund an expense or transfer funds between accounts. Enter the actual received amount for cross-currency transfers. Amounts use two decimal places. Reports keep currencies separate. Monthly bills require confirmation.
 
-**Use synthetic data first.** Databases, receipts and exports contain plaintext. Keep them out of shared folders and public reports. The project provides manual backups and local stdio MCP tools. It has no hosted service, automatic sync, bank integration or built-in AI.
+**Use synthetic data first.** Databases, receipts and exports contain plaintext. Keep them out of shared folders and public reports. The project provides manual backups and local stdio MCP tools. [Optional private sync](docs/SYNC.md) is a local experiment using a separate encrypted relay. It is off by default. Pairing offers foreground checks or manual sync. No Cloudflare resource or account is included. It has no hosted service, automatic sync, bank integration or built-in AI.
 
 On Linux x86-64, install JDK 21, Bash, Python 3, curl, sha256sum, zip and unzip. For Web, run `bash setup.sh`, `bash run.sh build`, then `bash run.sh`. Open the printed link locally and keep it private. Stop the server with Ctrl+C. The default database is `private/ledger.db`.
 

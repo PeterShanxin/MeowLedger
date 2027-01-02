@@ -19,3 +19,7 @@ Use a private security reporting channel only if the repository explicitly offer
 The build uses a fresh short-lived test key per invocation. The optional QA package exposes a provider that generates a simulated image for the disposable emulator. It is absent from the app package. Never install the QA package on a personal device. No production identity, key material, signing service or publishing workflow is included.
 
 数据库和完整备份含有明文账目及原图。请使用私有目录，避免同步盘。不要把启动链接交给自动化助手。提交问题时仅提供虚构样本。若没有公开说明的私密报告渠道，请先联系维护者确认渠道。
+
+## Optional private sync
+
+Read [the local sync review](docs/SYNC.md). The worker sees timing, source, device authorization, message sizes and opaque ciphertext. The service must never receive the recovery key or private files. Enrollment is operator-only. Android can remember credentials in a Keystore-backed envelope. This does not authenticate the person opening the app. Desktop credentials live in the running JVM. Lock sync before leaving a device unattended. Do not change account-wide Cloudflare Access settings. Encrypted traffic does not encrypt the local database, backups, clipboard or a running process. Do not approve a real deployment without reviewing access, revocation, logging, quotas and recovery. The test loopback exception is excluded from the Android manifest shipped in this tree.

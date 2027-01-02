@@ -243,6 +243,87 @@ function assets() {
     )
   );
 }
+let syncing = false, pulseTimer, lastTouch = Date.now(), watching=false, seen;
+function schedulePulse(ms) {
+  clearTimeout(pulseTimer);
+  if(watching && !document.hidden) pulseTimer=setTimeout(pulse,ms);
+}
+function track(s) {
+  watching=s.ready && s.automatic && !["conflict","integrity","full","error"].includes(s.state);
+  seen=s.n;
+  schedulePulse(dlg.open && $("#syncSummary")?2500:18000);
+}
+async function pulse() {
+  clearTimeout(pulseTimer);
+  const visible=!document.hidden && Date.now()-lastTouch<300000;
+  try {
+    const s=await api("sync",{op:"visible",visible});
+    if(!visible || syncing || document.hidden) return;
+    const changed=seen!=null && s.n!==seen;
+    track(s);
+    if(dlg.open && $("#syncSummary") && sheet.dataset.signature!==JSON.stringify([s.state,s.n,s.pending,s.checkedAt,s.automatic,s.running])) {
+      const opened=!!$("#syncHelp")?.open;
+      syncPanel(s);
+      if(opened) $("#syncHelp").open=true;
+    }
+    if(changed) await refresh();
+  } catch { if(visible) schedulePulse(18000); }
+}
+dlg.addEventListener("close",()=>{
+  for(const input of sheet.querySelectorAll('input[type="password"]')) input.value="";
+});
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden) lastTouch=Date.now();
+  pulse();
+});
+for(const event of ["pointerdown","keydown","wheel"]) document.addEventListener(event,()=>{
+  const idle=Date.now()-lastTouch>=300000;
+  lastTouch=Date.now();
+  if(idle && watching) pulse();
+});
+async function syncRequest(args) {
+  if(syncing) return;
+  syncing = true;
+  modal("私人同步", "<p>正在核对加密记录…</p>");
+  const pending = sheet.querySelector("p");
+  try {
+    const s = await api("sync", args);
+    track(s);
+    if(dlg.open && pending.isConnected) syncPanel(s);
+    if(watching) { lastTouch=Date.now(); schedulePulse(50); }
+    await refresh();
+  } finally { syncing=false; }
+}
+function syncPanel(s, pair=false) {
+  const help='<details id="syncHelp"><summary>配对与恢复</summary>'+
+    '<p>端到端加密。核实地址，设备码一机一码。两项均为 64 位小写十六进制。恢复密钥另存离线，服务端无法找回。</p>'+
+    '<p>换机用空账本、新设备码和原密钥。旧设备需另行撤权。关网页不会锁定，请锁定或退出桌面进程。</p>'+
+    '<p>仅同步已入账记录和原图。核对时间只代表本机进度。冲突时分别导出备份，保留原库，人工核对后再迁入新库。</p></details>';
+  const info = card("<strong>"+esc(s.message)+"</strong>" +
+    (s.problem ? "<p>"+esc(s.problem)+"</p>" : "")+
+    (s.enabled || s.pending?"<p>已核对 "+esc(s.n)+" 条　·　待发送 "+s.pending+" 条</p>":"")+
+    (s.enabled && s.checkedAt?"<small>"+esc(new Date(s.checkedAt).toLocaleString())+"</small>":""));
+  if(pair) {
+    const secret = 'type="password" autocomplete="off" required pattern="[a-f0-9]{64}" spellcheck="false"';
+    return modal("配对设备",
+      field("endpoint","服务地址",s.endpoint,s.pinned?"readonly":'required placeholder="https://"')+
+      field("token","设备码", "",secret)+field("key","恢复密钥","",secret)+
+      '<label class="autoChoice"><input type="checkbox" name="auto" checked>在使用时自动同步</label>'+help,
+      async p=>{
+        if(!confirm(s.records&&!s.pinned?"已另存备份，确认加密发送账目和原图到空库？":"确认与此服务端到端加密同步账目和原图？"))return;
+        return syncRequest({...p,auto:p.auto==="on",op:"pair",confirm:true,seed:!!s.records});
+      },"确认配对并同步");
+  }
+  sheet.dataset.signature=JSON.stringify([s.state,s.n,s.pending,s.checkedAt,s.automatic,s.running]);
+  modal("私人同步",'<div id="syncSummary">'+info+"</div>"+
+    (s.ready?"<p>"+(s.automatic?(s.running?"前台自动同步":"自动同步已暂停"):"手动同步")+"</p>":"")+
+    (s.retryMs?"<p>稍后自动重试</p>":"")+
+    '<div class="sync-actions">'+(s.ready?button("立即同步","pull","primary")+
+    (s.problem?"":button(s.automatic?"改为手动":"开启自动同步",s.automatic?"manual":"automatic"))+
+    button("锁定设备","lock"):button(s.enabled?"解锁设备":"启用同步","connect","primary"))+
+    (s.enabled?button("关闭同步","disconnect","soft"):"")+"</div>"+help);
+  track(s);
+}
 function more() {
   return (
     '<div id="appearance" style="display:contents">'+appearance()+'</div>'+line("<h2>每月账单</h2>", button("＋ 新建", "rule", "link")) +
@@ -263,6 +344,7 @@ function more() {
     "<h2>本机数据</h2>" +
     card(
       [
+        ["私人同步", "sync"],
         ["待审批建议", "pending"],
         ["变更记录", "history"],
         ["导出 JSON", "export:json"],
@@ -275,7 +357,7 @@ function more() {
         )
         .join(""),
     ) +
-    "<small>仅保存到本机。导出含原图与备注，请妥善保管。</small>"
+    "<small>同步默认关闭。导出含原图与备注，请妥善保管。</small>"
   );
 }
 async function refresh() {
@@ -487,6 +569,14 @@ function account() {
 async function act(raw) {
   const [a, v] = raw.split(":"),
     rule = data.rules.find((r) => r.id === v);
+  if (a === "sync") return syncPanel(await api("sync"));
+  if (a === "connect") return syncPanel(await api("sync"), true);
+  if (a === "lock") return syncRequest({op:"lock",confirm:true});
+  if (a === "manual" || a === "automatic") return syncRequest({op:"auto",auto:a==="automatic",confirm:true});
+  if (a === "pull" || a === "disconnect") {
+    if(a === "disconnect" && !confirm("关闭同步并清除本次解锁？两端账目保留，设备权限需另行撤销。")) return;
+    return syncRequest({op:a==="pull"?"run":"off",confirm:true});
+  }
   if (a === "close") dlg.close();
   if (a === "page") {
     if (v === "2") return entry();
@@ -662,5 +752,5 @@ document.addEventListener("click", (e) => {
 });
 api("appearance").then(({value})=>{
  if(value){skin=families[+value[0]]; dark=value[1]==="1"; face=+value[2];}
- theme();return refresh();
+ theme();pulse();return refresh();
 }).catch(fail);

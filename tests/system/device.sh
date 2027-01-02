@@ -38,6 +38,8 @@ stage() {
   grep -E '^INSTRUMENTATION_STATUS: line=' "$out/$folder.out" | sed 's/^INSTRUMENTATION_STATUS: line=//' || true
   if ! grep -Fq "line=DONE $1" "$out/$folder.out"; then
     sed -n '/line=FAIL/,$p' "$out/$folder.out" | head -40
+    # A system window left on top takes every touch, so name what is in front.
+    adb shell dumpsys window | tr -d '\r' | grep -E 'mCurrentFocus|mFocusedApp' || true
     failed="${failed:-} $folder"
   fi
 }
@@ -70,6 +72,10 @@ for attempt in $(seq 10); do
   sleep 3
 done
 test "$(adb shell id -u | tr -d '\r')" = 0
+# On a slow runner the emulator's own apps can stop responding, and their dialog would cover this one.
+# A crash or a hang of the app under test still fails its stage.
+adb shell settings put global hide_error_dialogs 1
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1 || true
 pull_shots() { adb pull "/data/data/$app/files/shots" "$out/" >/dev/null || true; }
 
 adb install "$out/probe.apk"

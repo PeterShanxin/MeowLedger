@@ -799,3 +799,8 @@ button:active{filter:brightness(.94)}
   dialog[open]{animation:rise .2s ease-out}
   @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 }
+
+.category-appearance{margin:8px 0}
+.category-appearance summary{cursor:pointer;padding-block:10px}
+.category-preview{display:grid;place-items:center;padding:10px}
+.category-preview svg{width:36px;height:36px}

@@ -183,7 +183,7 @@ final class Migration {
     Ledger.Store db=ledger.db;
     Map<String,String[]> records=new HashMap<>(), accounts=new HashMap<>();
     Set<String> names=new HashSet<>();
-    for(String[] r:db.query("SELECT id,category,note FROM records WHERE kind='account'")){
+    for(String[] r:db.query("SELECT id,category,"+Ledger.walletName+" FROM records r WHERE kind='account'")){
       accounts.put(r[0],r);
       if(currency.equals(r[1])) names.add(r[2]);
     }

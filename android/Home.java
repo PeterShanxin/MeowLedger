@@ -15,6 +15,11 @@ final class Home {
   static void draw(Main a) {
     header(a);
     summary(a);
+    if (a.accountFilter.isEmpty()) {
+      a.link(a.main, a.u("每月账单", "Monthly bills"), () -> a.go(SETTINGS, "bills", 1));
+    } else if (a.list("accounts").size() > 1) {
+      a.link(a.main, a.u("转账", "Transfer"), () -> a.entry("transfer", json("account", a.accountFilter)));
+    }
     if (a.calendarOpen) calendar(a);
     entries(a);
   }
@@ -53,7 +58,9 @@ final class Home {
       a.pad(code, 11, 4);
     }
     a.iconButton(a.head, Look.SEARCH, a.u("搜索", "Search"), () -> search(a));
-    a.iconButton(a.head, Look.SLIDERS, a.u("设置", "Settings"), () -> a.go(SETTINGS, "", 1));
+    if (a.accountFilter.isEmpty())
+      a.iconButton(a.head, Look.SLIDERS, a.u("设置", "Settings"), () -> a.go(SETTINGS, "", 1));
+    else a.iconButton(a.head, Look.PENCIL, a.u("编辑账户", "Edit wallet"), () -> Wallets.edit(a, a.acc(a.accountFilter)));
   }
 
   private static boolean unfolding;
@@ -344,7 +351,10 @@ final class Home {
     a.pad(outer, 0, 7);
     int symbol = k.equals("transfer") ? Look.SWAP : k.equals("refund") ? Look.REFUND
         : k.equals("income") ? Look.INCOME : Look.category(s(r, "category"));
-    if (a.skin != 2) a.badge(l, symbol, 40, a.soft, a.accent);
+    if (a.skin != 2) {
+      if (k.equals("transfer") || k.equals("refund")) a.badge(l, symbol, 40, a.soft, a.accent);
+      else CategoryStyle.badge(a, l, s(r, "category"), k.equals("income"), 40);
+    }
     LinearLayout left = a.box(l, false);
     a.expand(left);
     boolean noted = !s(r, "note").isEmpty();

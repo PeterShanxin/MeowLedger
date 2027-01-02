@@ -83,10 +83,13 @@ final class Entry {
   private void render() {
     body.removeAllViews();
     boolean refund = kind.equals("refund"), rule = kind.equals("rule");
-    if (!refund && !rule) {
-      String[] types = {"expense", "income", "transfer"};
+    if (transfer()) {
       a.crown.removeAllViews();
-      LinearLayout track = a.segment(a.crown, new String[] {a.u("支出", "Expense"), a.u("收入", "Income"), a.u("转账", "Transfer")},
+      a.headline(a.text(a.crown, a.u("转账", "Transfer"), 20, a.ink, true), 20);
+    } else if (!refund && !rule) {
+      String[] types = {"expense", "income"};
+      a.crown.removeAllViews();
+      LinearLayout track = a.segment(a.crown, new String[] {a.u("支出", "Expense"), a.u("收入", "Income")},
           Arrays.asList(types).indexOf(kind), i -> {
             if (a.loadingPhoto) { a.show(a.u("请等图片读取完成", "Wait for the image to load.")); return; }
             keep();
@@ -291,8 +294,10 @@ final class Entry {
       a.expand(cell);
       cell.setGravity(Gravity.CENTER_HORIZONTAL);
       a.pad(cell, 0, 3);
-      int symbol = custom && other.isEmpty() ? Look.PENCIL : kind.equals("income") && Look.category(name) == Look.TAG ? Look.INCOME : Look.category(name);
-      int fill = on ? a.accent : a.skin == 2 ? a.bg : a.soft, tint = on ? a.paper : a.skin == 2 ? a.ink : a.accent;
+      CategoryStyle look = CategoryStyle.get(a, name);
+      int symbol = custom && other.isEmpty() ? Look.PENCIL : look.symbol(name, kind.equals("income"));
+      int fill = on ? look.color(a) : a.skin == 2 && look.hue == 0 ? a.bg : look.fill(a);
+      int tint = on ? a.paper : a.skin == 2 && look.hue == 0 ? a.ink : look.color(a);
       ImageView v = a.badge(cell, symbol, 44, fill, tint);
       if (a.skin == 2) {
         a.pad(v, 10, 10);
@@ -310,30 +315,22 @@ final class Entry {
       cell.setContentDescription(name);
       cell.setMinimumHeight(a.dp(48));
       cell.setOnClickListener(x -> {
-        if (custom) { rename(); return; }
+        if (custom) { rename(other, true); return; }
         keep();
         category = name;
         render();
       });
+      if (!custom) cell.setOnLongClickListener(x -> { rename(name, false); return true; });
     }
     // Keep the last row's cells the same width as the others.
     while (row.getChildCount() < columns) a.expand(a.box(row, false));
   }
 
-  private void rename() {
-    LinearLayout b = a.panel(a.u("自定义分类", "Custom category"));
-    android.app.Dialog shown = a.picker;
-    EditText v = a.input(b, a.u("分类名称", "Category name"), other, false);
-    v.setFilters(new InputFilter[] {new InputFilter.LengthFilter(24)});
-    shown.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
-    v.requestFocus();
-    a.btn(b, a.u("使用", "Use"), true, () -> {
-      if (a.val(v).isEmpty()) return;
+  private void rename(String name, boolean custom) {
+    CategoryStyle.edit(a, name, custom, next -> {
       keep();
-      category = a.val(v);
-      other = options().contains(category) ? "" : category;
-      shown.dismiss();
+      category = next;
+      other = options().contains(next) ? "" : next;
       render();
     });
   }

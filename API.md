@@ -32,7 +32,7 @@ HTTP POST /api/操作名，UTF-8 JSON。进程启动时的临时凭据通过链�
 |---|---|
 |view|同 ledger_view。所有返回金额均为整数分字符串。账户 category 表示币种|
 |detail|id，返回活动记录和图片|
-|add|kind、amount、可选稳定 id、day、account、category、note、pic、dest、received、link。跨币转账必须填写实际到账金额，同币种留空会取转出额。输入金额为十进制元字符串，输出 id、added。同 ID 同内容重试幂等。budget 和 void 必须传 confirm 为 true|
+|add|kind、amount、可选稳定 id、day、account、category、note、pic、dest、received、link。跨币转账必须填写实际到账金额，同币种留空会取转出额。输入金额为十进制元字符串，输出 id、added。同 ID 同内容重试幂等。rename 使用原账户 ID（account）、note 和 amount="0"，不改变账户币种或余额。budget 和 void 必须传 confirm 为 true|
 |history|最近 100 条变更，图片返回长度|
 |export|format 为 json 或 csv，返回 data 与 sha256|
 |preview、import|data 为文件文本，可选 template 布尔值。import 必须明确 confirm。返回 added、skipped、sha256|

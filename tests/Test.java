@@ -110,8 +110,39 @@ public class Test {
     }
   }
 
+  static void walletRename() throws Exception {
+    try (Local db = new Local(":memory:"); Local restored = new Local(":memory:")) {
+      Ledger l = new Ledger(db), copy = new Ledger(restored);
+      l.call("add", account("a", "SGD"));
+      l.call("add", account("b", "SGD"));
+      l.call("add", add("food", "expense", "a", "Food", "4.11"));
+      JSONObject rename = add("rename1", "rename", "a", "", "0").put("note", "Everyday");
+      l.call("add", rename);
+      check(!l.call("add", rename).getBoolean("added"));
+      JSONObject a = view(l).getJSONArray("accounts").getJSONObject(0);
+      check(a.getString("id").equals("a") && a.getString("note").equals("Everyday"));
+      check(a.getString("balance").equals("9589") && view(l).getString("spent").equals("411"));
+      check(l.get("a")[8].equals("a"));
+      reject(() -> l.call("add", add("rename2", "rename", "a", "", "0").put("note", "b")));
+      reject(() -> l.call("add", add("rename3", "rename", "missing", "", "0").put("note", "Name")));
+      reject(() -> l.call("add", add("rename4", "rename", "a", "", "1").put("note", "Name")));
+      reject(() -> l.call("add", account("Everyday", "SGD")));
+      l.call("add", add("rename5", "rename", "a", "", "0").put("note", "Home"));
+      for (String format : Arrays.asList("json", "csv")) {
+        String data = l.call("export", j("format", format)).getString("data");
+        copy.call("import", j("data", data, "confirm", true));
+        JSONObject result = view(copy);
+        check(result.getJSONArray("accounts").getJSONObject(0).getString("note").equals("Home"));
+        check(result.getString("spent").equals("411"));
+        check(result.getJSONArray("accounts").getJSONObject(0).getString("balance").equals("9589"));
+      }
+      check(view(l).getJSONArray("rows").length() == 1);
+    }
+  }
+
   static void verify() throws Exception {
     walletTransfers();
+    walletRename();
     try (Local db = new Local(":memory:")) {
       Ledger l = new Ledger(db);
       check(Ledger.cents("0.10") + Ledger.cents("0.20") == 30);

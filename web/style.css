@@ -782,3 +782,11 @@ body .grid button{border-radius:8px}
 @container (max-width:14rem){
   .grid{grid-template-columns:repeat(2,minmax(48px,1fr))}
 }
+.importPreview{display:grid;gap:6px}
+.importPreview>strong{font-size:21px;font-variant-numeric:tabular-nums}
+.importPreview p{color:var(--sub);line-height:1.5;margin:0 0 8px}
+.importPreview .metric{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:40px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.importPreview b{font-variant-numeric:tabular-nums}
+.importPreview input[type=checkbox]{vertical-align:middle;width:24px;margin:0 10px 0 0}
+#sheet details summary{cursor:pointer;line-height:48px}
+#sheet select{max-width:100%}

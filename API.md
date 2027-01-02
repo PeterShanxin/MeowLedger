@@ -60,3 +60,7 @@ HTTP POST /api/操作名，UTF-8 JSON。进程启动时的临时凭据通过链�
 The local management view accepts an optional ISO `day` in the requested month. It limits only the paged rows. The optional `period` is `month` by default. For `week`, pass an ISO `anchor` in the requested month to select its Monday through Sunday. For `year`, buckets use YYYY-MM. Only income, net spending and their breakdowns use this analysis range. Rows, rules and budget remain monthly. The response includes inclusive `start` and `end`, income by bucket in `earnings` and by category in `sources`. All amounts remain decimal strings of minor units.
 
 When filtering by account, use its currency. Rows include both legs involving that wallet, once per transfer. For an incoming transfer display `received` in the destination currency. For an outgoing transfer use `amount` in the source currency. Without an account filter, rows remain grouped by source currency. Transfers are excluded from income, spending and budget usage.
+
+## 本机导入预览
+
+本机管理界面的 preview 和 import 也接受 file 字段，内容为文件字节的标准 Base64。可选 currency、zone、dateFormat、mapping、en。未知表头返回 headers 和 count。已识别的外部数据返回 migration、format、count、added、skipped、overlaps、changed、repeats、missing、unsupported、first、last、income、expense、preview 等。金额为分的字符串，预览 added 包含待决定的 overlaps。import 必须重传相同数据与参数、preview 值和 confirm=true。若有重叠，choice 必须为 match 或 keep。跳过不支持的部分须 partial=true。changed 大于零时禁止提交。旧版 data 和 paw/1 保持不变。MCP 权限不变。[格式与核对](docs/IMPORT.md)

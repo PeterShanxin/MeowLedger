@@ -2,7 +2,7 @@
 
 **0.2.4 原型 · Local-first bookkeeping prototype**
 
-[English](#english) · [数据格式](FORMAT.md) · [本机 API 与 MCP](API.md) · [安全说明](SECURITY.md) · [参与开发](CONTRIBUTING.md)
+[English](#english) · [导入旧账本](docs/IMPORT.md) · [数据格式](FORMAT.md) · [本机 API 与 MCP](API.md) · [安全说明](SECURITY.md) · [参与开发](CONTRIBUTING.md)
 
 妙记是一款本地记账工具。Android 和桌面 Web 共用 Java 账务规则，各自使用独立的 SQLite 账本。界面以简体中文为主。运行时无需账号、订阅、银行授权或联网字体。[私人同步候选](docs/SYNC.md) 默认关闭，需管理员离线分发凭据，可选前台自动或手动核对。项目没有远程 MCP、银行连接、内置 AI 或第三方统计。
 

@@ -19,6 +19,13 @@ import org.json.*;
 
 public class Main extends Activity {
   final ExecutorService worker = Executors.newSingleThreadExecutor();
+  final ExecutorService syncWorker = Executors.newSingleThreadExecutor();
+  volatile Sync sync;
+  DeviceKey device;
+  Dialog syncDialog;
+  String cursor="";
+  boolean visible;
+
   Store store;
   Ledger ledger;
   SharedPreferences prefs;
@@ -225,17 +232,60 @@ public class Main extends Activity {
         () -> {
           store = new Store(getApplicationContext());
           ledger = new Ledger(store);
+          device=new DeviceKey(getApplicationContext());
+          Sync created=new Sync(ledger);
+          created.auto.changed=status->{
+            runOnUiThread(()->{
+              if(isDestroyed() || isFinishing() || !visible) return;
+              if(syncDialog!=null && syncDialog==dialog && dialog.isShowing()) syncPanel(status,false);
+              if(!cursor.equals(s(status,"n"))) {
+                cursor=s(status,"n");
+                refresh();
+              }
+              if(!status.optBoolean("running") && status.optBoolean("automatic"))
+                show(s(status,"message"));
+              if("denied".equals(s(status,"state"))) show("授权失败，请重新配对");
+            });
+          };
+          created.revoked=()->{
+            try { if(device.present()) device.forget(); }
+            catch(Exception e) { runOnUiThread(()->show("无法清除本机密钥，请重试锁定")); }
+          };
+          if(device.present()) {
+            try { created.restore(device.read()); }
+            catch(Exception e) { created.revoked.run(); }
+          }
+          sync=created;
           return json();
         },
-        p -> refresh());
+        p -> {
+          if(visible) sync.auto.foreground(Integer.MAX_VALUE);
+          refresh();
+        });
+  }
+
+  @Override protected void onResume() {
+    super.onResume();
+    visible=true;
+    if(sync!=null) sync.auto.foreground(Integer.MAX_VALUE);
+  }
+
+  @Override protected void onPause() {
+    visible=false;
+    if(sync!=null) sync.auto.foreground(0);
+    super.onPause();
   }
 
   @Override
   protected void onDestroy() {
     if (dialog != null) dialog.dismiss();
+    if(sync!=null) sync.auto.close();
+    syncWorker.shutdownNow();
     worker.execute(
         () -> {
-          if (store != null) store.db.close();
+          if (store != null) {
+            synchronized (ledger == null ? store : ledger) { store.db.close(); }
+          }
         });
     worker.shutdown();
     super.onDestroy();
@@ -1330,6 +1380,130 @@ public class Main extends Activity {
         });
   }
 
+  JSONObject deviceRequest(JSONObject args) throws Exception {
+    synchronized(sync) {
+      String op=args.optString("op","status");
+      boolean save=op.equals("pair") && args.optBoolean("remember");
+      JSONObject fields=args;
+      if(args.optBoolean("confirm") && device.present() &&
+          Arrays.asList("pair","off","lock","auto").contains(op)) {
+        if(op.equals("auto")) {
+          fields=device.read().put("auto",args.getBoolean("auto"));
+          save=true;
+        }
+        device.forget();
+      }
+      JSONObject status=sync.call(args);
+      if(save && status.optBoolean("ready") && !Sync.terminal(status.optString("state"))) {
+        try { device.save(fields); }
+        catch(Exception e) {
+          device.forget();
+          runOnUiThread(()->show("未能保存凭据，仅本次解锁"));
+        }
+      }
+      return status;
+    }
+  }
+
+  void syncRequest(JSONObject args) {
+    if(args.optBoolean("confirm") && !args.optString("op").equals("run")) sync.auto.pause();
+    LinearLayout b=sheet("私人同步");
+    text(b,"正在核对加密记录…",16,ink,false);
+    Dialog active=dialog;
+    syncWorker.execute(()->{
+      try {
+        JSONObject status=deviceRequest(args);
+        runOnUiThread(()->{
+          if(isDestroyed() || isFinishing()) return;
+          if(active==dialog && active.isShowing()) syncPanel(status,false);
+          refresh();
+        });
+      } catch(Exception e) {
+        runOnUiThread(()->{
+          if(!isDestroyed() && active.isShowing()) {
+            active.dismiss();
+            show("未完成，请重新检查本机账本");
+          }
+        });
+      }
+    });
+  }
+
+  EditText privateField(LinearLayout b,String label) {
+    EditText v=input(b,label,"",false);
+    v.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+    v.setSaveEnabled(false);
+    return v;
+  }
+
+  CheckBox option(LinearLayout b,String label,boolean checked) {
+    CheckBox v=new CheckBox(this);
+    v.setText(label);
+    v.setTextColor(ink);
+    v.setChecked(checked);
+    v.setMinHeight(dp(48));
+    v.setButtonTintList(android.content.res.ColorStateList.valueOf(ink));
+    b.addView(v);
+    return v;
+  }
+
+  void syncHelp(LinearLayout b) {
+    btn(b,"配对与恢复",false,()->secureDialog().setTitle("配对与恢复")
+        .setMessage("端到端加密。核实服务地址。设备码一机一码，两项均为 64 位小写十六进制。恢复密钥请单独离线保存。\n\n"
+            +"换机用空账本、新设备码和原密钥。密钥丢失后服务端无法恢复。旧设备需另行撤权。\n\n"
+            +"仅同步已入账记录和原图。核对时间只代表本机进度。冲突时分别导出备份，保留原库，人工核对后再迁入新库。")
+        .setPositiveButton("关闭",null).show());
+  }
+
+  void syncPanel(JSONObject state, boolean pair) {
+    LinearLayout b=sheet(pair?"配对设备":"私人同步");
+    syncDialog=pair?null:dialog;
+    boolean enabled=state.optBoolean("enabled");
+    if(pair) {
+      EditText host=input(b,"服务地址",s(state,"endpoint"),false);
+      host.setEnabled(!state.optBoolean("pinned"));
+      EditText token=privateField(b,"设备码");
+      EditText key=privateField(b,"恢复密钥");
+      CheckBox auto=option(b,"在前台自动同步",true);
+      CheckBox remember=option(b,"记住本机 · 下次自动解锁",false);
+      TextView warning=text(b,"仅限私人设备。打开应用无需再次验证。",14,muted,false);
+      warning.setVisibility(View.GONE);
+      remember.setOnCheckedChangeListener((v,yes)->warning.setVisibility(yes?View.VISIBLE:View.GONE));
+      boolean seed=state.optInt("records")>0 && !state.optBoolean("pinned");
+      btn(b,"确认配对并同步",true,()->confirm("双向同步",
+          seed?"已另存备份，确认加密发送账目和原图到空库？":"确认与此服务端到端加密同步账目和原图？",
+          ()->syncRequest(json("op","pair","endpoint",host.getText().toString(),
+          "key",key.getText().toString(),"token",token.getText().toString(),
+          "auto",auto.isChecked(),"remember",remember.isChecked(),"seed",seed,"confirm",true))));
+      syncHelp(b);
+      return;
+    }
+    boolean auto=state.optBoolean("automatic");
+    LinearLayout summary=card(b,paper);
+    text(summary,s(state,"message"),17,ink,true);
+    if(!s(state,"problem").isEmpty()) text(summary,s(state,"problem"),15,ink,false);
+    if(enabled || state.optInt("pending")>0)
+      text(summary,"已核对 "+s(state,"n")+" 条  ·  待发送 "+state.optInt("pending")+" 条",14,muted,false);
+    if(enabled && state.optLong("checkedAt")>0)
+      text(summary,java.text.DateFormat.getDateTimeInstance(3,2)
+          .format(new Date(state.optLong("checkedAt"))),14,muted,false);
+    if(state.optLong("retryMs")>0) text(summary,"稍后自动重试",14,muted,false);
+    if(state.optBoolean("ready")) {
+      String mode=auto?(state.optBoolean("running")?"前台自动同步":"自动同步已暂停"):"手动同步";
+      text(b,mode+(device.present()?" · 已记住本机":""),15,ink,false);
+      btn(b,"立即同步",true,()->syncRequest(json("op","run","confirm",true)));
+      if(s(state,"problem").isEmpty()) btn(b,auto?"改为手动":"开启自动同步",false,
+          ()->syncRequest(json("op","auto","auto",!auto,"confirm",true)));
+      btn(b,"锁定设备",false,()->confirm("清除本机凭据","下次需重新输入设备码和恢复密钥。",
+          ()->syncRequest(json("op","lock","confirm",true))));
+    } else btn(b,enabled?"解锁设备":"启用同步",true,()->syncPanel(state,true));
+    if(enabled) btn(b,"关闭同步",false,()->confirm("关闭同步",
+        "清除本机凭据，保留两端账目。设备权限需另行撤销。",
+        ()->syncRequest(json("op","off","confirm",true))));
+    syncHelp(b);
+  }
+
   void more() {
     appearance();
     title(main, "每月账单");
@@ -1366,6 +1540,7 @@ public class Main extends Activity {
     }
     btn(main, "＋ 每月固定支出", false, () -> entry("rule", json()));
     title(main, "本机数据");
+    btn(main, "私人同步", false, () -> syncRequest(json()));
     btn(
         main,
         "最近 100 项变更",
@@ -1426,7 +1601,7 @@ public class Main extends Activity {
                   }));
     btn(main, "导入备份", false, () -> open(13, "*/*"));
     btn(main, "通用模板导入", false, () -> open(14, "*/*"));
-    text(main, "本机保存 · 无云同步　/　预览 0.2", 13, muted, false);
+    text(main, "本机账本 · 预览 0.2", 13, muted, false);
   }
 
   void open(int code, String type) {

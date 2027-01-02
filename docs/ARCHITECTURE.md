@@ -1,6 +1,6 @@
 # Architecture · 架构
 
-MeowLedger has two local entry points and a shared accounting model. Android and desktop use independent databases. A user can transfer records with a verified backup. There is no replication service.
+MeowLedger has two local entry points and a shared accounting model. Android and desktop use independent databases. A user can transfer records with a verified backup. An opt-in [private sync protocol](SYNC.md) replicates sealed records through a separate private Worker. It has no dependency on the loopback Web server.
 
 ```text
 Android Activity → Ledger.call → Store → app-private SQLite
@@ -18,7 +18,7 @@ stdio client → Mcp → restricted Ledger operations → same desktop SQLite fi
 
 ## Platforms
 
-The Android app uses Java Views, an activity worker and system file pickers. The package remains `org.meow.pocket.preview`. Its local ledger is `meow.db`. The manifest requests no network permission. Themes are stored in private preferences.
+The Android app uses Java Views, an activity worker and system file pickers. The package remains `org.meow.pocket.preview`. Its local ledger is `meow.db`. The manifest requests INTERNET for opt-in sync and forbids cleartext traffic. Auto schedules bounded checks off the UI thread. Sync serializes checks and manual requests. DeviceKey optionally seals Android session credentials. The shared Ledger lock covers short database steps only. Themes are stored in private preferences.
 
 The desktop launcher starts JDK 21 with the pinned JARs. The browser uses native HTML, CSS and JavaScript. The local server binds to a random port on IPv4 loopback. It verifies the host, checks the origin when present and requires a per-process bearer credential for management API calls. Desktop appearance is a separate file next to the database. UI preferences do not travel with backups.
 

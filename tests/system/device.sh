@@ -100,7 +100,18 @@ if [ -n "${1:-}" ]; then
   adb uninstall "$app"
 fi
 adb install "$out/new.apk"
+if [ "${RECORD:-}" = 1 ]; then
+  adb shell screenrecord --bit-rate 4000000 --time-limit 60 /sdcard/guide.mp4 &
+  guide_recorder=$!
+  sleep 1
+fi
 stage first
+if [ "${RECORD:-}" = 1 ]; then
+  adb shell pkill -INT screenrecord || true
+  wait "$guide_recorder" || true
+  sleep 1
+  adb pull /sdcard/guide.mp4 "$out/guide.mp4"
+fi
 stage restart
 pull_shots
 adb uninstall "$app"

@@ -97,12 +97,16 @@ final class Welcome {
   private static void entryExample(Main a) {
     LinearLayout card = a.card(a.main, a.paper);
     a.pad(card, 16, 12);
-    TextView sample = a.text(card, a.u("支出", "Expense"), 15, a.muted, true);
+    FrameLayout preview = new FrameLayout(a);
+    card.addView(preview, new LinearLayout.LayoutParams(-1, -2));
+    LinearLayout content = a.box(null, false);
+    preview.addView(content, new FrameLayout.LayoutParams(-1, -2));
+    TextView sample = a.text(content, a.u("支出", "Expense"), 15, a.muted, true);
     sample.setGravity(Gravity.CENTER);
-    TextView amount = a.text(card, "12.80", 38, a.ink, true);
+    TextView amount = a.text(content, "12.80", 38, a.ink, true);
     a.moneyLine(amount);
     amount.setGravity(Gravity.CENTER);
-    LinearLayout row = a.box(card, true);
+    LinearLayout row = a.box(content, true);
     row.setGravity(Gravity.CENTER);
     int[] icons = {9, 10, 11};
     String[] names = {a.u("餐饮", "Food"), a.u("交通", "Travel"), a.u("购物", "Shop")};
@@ -120,17 +124,25 @@ final class Welcome {
       ((LinearLayout.LayoutParams) pic.getLayoutParams()).rightMargin = 0;
       a.text(cell, names[i], 13, a.ink, i == 0).setGravity(Gravity.CENTER);
     }
-    a.gap(card, 8);
-    LinearLayout action = a.box(card, true);
+    a.gap(content, 12);
+    LinearLayout action = a.box(content, true);
     action.setGravity(Gravity.CENTER);
     ImageView plus = a.badge(action, Look.PLUS, 48, a.accent, a.paper);
     plus.setBackground(new Look.Surface(a.accent, a.corner(true), 0, 0, false));
     ((LinearLayout.LayoutParams) plus.getLayoutParams()).rightMargin = 0;
-    TextView shortcut = a.text(action, a.u("每月账单", "Monthly bills"), 13, a.accent, true);
-    a.pad(shortcut, 9, 6);
-    shortcut.setBackground(new Look.Surface(a.soft, a.corner(true), 0, 0, false));
+    LinearLayout shortcut = a.box(null, false);
+    shortcut.setBackground(a.surface(a.bg, false, true));
+    if (a.skin != 2) shortcut.setElevation(a.dp(6));
+    a.pad(shortcut, 12, 8);
+    TextView menuTitle = a.text(shortcut, a.u("快捷操作", "Shortcuts"), 12, a.muted, true);
+    LinearLayout menuRow = a.box(shortcut, true);
+    a.badge(menuRow, Look.REPEAT, 32, a.soft, a.accent);
+    a.text(menuRow, a.u("每月账单", "Monthly bills"), 15, a.ink, true);
+    FrameLayout.LayoutParams menu = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+    menu.setMargins(a.dp(12), 0, a.dp(12), a.dp(62));
+    preview.addView(shortcut, menu);
     shortcut.setVisibility(ValueAnimator.areAnimatorsEnabled() ? View.INVISIBLE : View.VISIBLE);
-    shortcut.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    shortcut.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     ImageView choice = selected;
     if (ValueAnimator.areAnimatorsEnabled()) {
       amount.setText("0.00");
@@ -146,8 +158,11 @@ final class Welcome {
             if (!plus.isAttachedToWindow()) return;
             shortcut.setVisibility(View.VISIBLE);
             shortcut.setAlpha(0);
-            shortcut.animate().alpha(1).setDuration(180).start();
+            shortcut.setTranslationY(a.dp(8));
+            shortcut.animate().alpha(1).translationY(0).setDuration(220).start();
             plus.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+            later(shortcut, 1500, () -> shortcut.animate().alpha(0).translationY(a.dp(4))
+                .setDuration(180).withEndAction(() -> shortcut.setVisibility(View.INVISIBLE)).start());
           }).start());
     }
 

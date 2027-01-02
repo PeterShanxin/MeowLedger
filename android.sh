@@ -2,17 +2,44 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 umask 077
-case "${1:-}" in ""|--with-probe) ;; *) echo "Usage: bash android.sh [--with-probe]" >&2; exit 2;; esac
+case "${1:-}" in
+  ""|--with-probe) [[ $# -le 1 ]] ;;
+  --unsigned-preview) [[ $# -eq 2 ]] ;;
+  *) echo "Usage: bash android.sh [--with-probe | --unsigned-preview VERSION_CODE]" >&2; exit 2 ;;
+esac
 b=build/apk
 tools=${BUILD_TOOLS:-$PWD/.tools/android-15}
 sdk=${ANDROID_JAR:-$PWD/.tools/android-35/android.jar}
 mkdir -p "$b"/{classes,dex}
+manifest=android/AndroidManifest.xml
+if [ "${1:-}" = --unsigned-preview ]; then
+  mkdir -p "$b/preview"
+  manifest="$b/preview/AndroidManifest.xml"
+  python3 - "$2" "$manifest" <<'PYMANIFEST'
+import re
+import sys
+import xml.etree.ElementTree as ET
+code, output = sys.argv[1:]
+if not re.fullmatch(r"[1-9][0-9]{0,9}", code) or int(code) > 2100000000:
+    raise SystemExit("Invalid Android versionCode")
+ns = "http://schemas.android.com/apk/res/android"
+ET.register_namespace("android", ns)
+tree = ET.parse("android/AndroidManifest.xml")
+tree.getroot().set("package", "org.meow.ledger.preview")
+tree.getroot().set(f"{{{ns}}}versionCode", code)
+tree.write(output, encoding="utf-8", xml_declaration=True)
+PYMANIFEST
+fi
 find "$b/classes" -name '*.class' -delete
 java com.sun.tools.javac.Main -encoding UTF-8 -source 8 -target 8 -Xlint:-options -bootclasspath "$tools/core-lambda-stubs.jar:$sdk" -d "$b/classes" android/*.java core/*.java
 "$tools/d8" --min-api 26 --lib "$sdk" --output "$b/dex" "$b"/classes/paw/*.class
-"$tools/aapt" package -f -M android/AndroidManifest.xml -S android/res -A android/assets -I "$sdk" -F "$b/unsigned.apk"
+"$tools/aapt" package -f -M "$manifest" -S android/res -A android/assets -I "$sdk" -F "$b/unsigned.apk"
 (cd "$b/dex" && zip -q ../unsigned.apk classes.dex)
 "$tools/zipalign" -f 4 "$b/unsigned.apk" "$b/aligned.apk"
+# Stable signing happens only in the separate, protected CI signing step.
+if [ "${1:-}" = --unsigned-preview ]; then
+  exit 0
+fi
 # Each invocation signs its local test artifacts with a fresh, disposable identity.
 sign_dir=$(mktemp -d)
 trap 'rm -f -- "$sign_dir/test.p12"; rmdir -- "$sign_dir"' EXIT

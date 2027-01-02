@@ -1,0 +1,9 @@
+# Fixed Android preview channel
+
+The GitHub Actions **Android preview** workflow builds an upgradeable preview package (`org.meow.ledger.preview`) from main, on manual dispatch. Ordinary pull request builds use a disposable key; secrets are not available to them. The preview is independent of disposable `org.meow.pocket.preview` installs and of any eventual store signing identity.
+
+Before the first signed dispatch, the repository owner creates the `android-preview-signing` environment with a deployment branch policy allowing only the main **branch**, not tags, and stores a dedicated password-protected PKCS#12 key with alias `preview` in environment secrets `MEOW_PREVIEW_KEYSTORE_B64` and `MEOW_PREVIEW_PASSWORD`. Record the public certificate SHA-256 as environment variable `MEOW_PREVIEW_CERT_SHA256` (64 lowercase hexadecimal characters, no colons). Do not copy these secrets into the repository, ordinary artifacts, logs, or pull request workflows. Keep an owner-controlled encrypted recovery backup outside GitHub; Actions Secrets cannot be downloaded back.
+
+Only dispatch from reviewed main. The signing step refuses missing keys, incorrect certificates, package or version mismatch. It does not fall back to a disposable key. CI's monotonically increasing workflow run number is the Android versionCode; do not reset or replace the workflow counter without adopting a larger version number. Re-run attempts use the same versionCode. The APK and SHA256SUMS.txt are unsigned-data-free build artifacts, not store releases. Public repository workflow artifacts are not private.
+
+Before relying on the fixed channel for real records, install the first signed APK on an isolated device, create synthetic records and receipts, and verify a later same-certificate install preserves them. Keep the old disposable installation and export a backup before switching channels; no automatic migration or uninstall is performed.

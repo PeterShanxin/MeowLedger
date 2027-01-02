@@ -165,14 +165,15 @@ const paths = [
   "M3 11l9-8 9 8M6 10v10h12V10",
   "M3 5h18v14H3ZM8 9l6 3-6 3Z",
   "M12 5v14M5 12h14",
-  "M4 7.5h9m5 0h2M4 16.5h2m5 0h9M15.5 5v5M8.5 14v5",
+  "M4 12h.1m7.8 0h.1m7.8 0h.1",
   "M5 3h14v18l-3-2-4 2-4-2-3 2ZM9 8h6M9 12h4",
   "M4 20v-6m7 6V4m7 16V9",
   "M3 7h18v13H3ZM3 7l14-4v4m4 5h-6v4h6",
   "M5 7h14l-4-4m4 14H5l4 4",
+  "M4 7.5h9m5 0h2M4 16.5h2m5 0h9M15.5 5v5M8.5 14v5",
 ];
 const icon = (i) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`;
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${i === 7 ? 3.8 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`;
 const button = (txt, action, cls = "soft") =>
   `<button type="button" class="${cls}" ${/^(skin|face|kind|cat|range|series):/.test(action)?'aria-pressed="'+(cls==="selected")+'"':""} data-a="${action}">${txt}</button>`;
 const opt = (ls, v) =>
@@ -513,7 +514,7 @@ async function refresh() {
   $("nav").innerHTML = tabs
     .map((t, i) =>
       button(
-        icon([8, 9, 6, 10, 7][i]) + t,
+        icon([8, 9, 6, 10, 12][i]) + t,
         "page:" + i,
         i === 2 ? "add" : page === i ? "active" : "",
       ),

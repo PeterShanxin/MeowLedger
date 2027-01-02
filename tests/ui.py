@@ -92,7 +92,7 @@ try:
   click('Advanced · Self-hosted sync')
   expect(page.locator('input[type=password]')).to_have_count(2)
   click('×');page.reload();click('Settings');click('简体中文')
-  expect(page.locator('#view')).to_contain_text('本机数据')
+  expect(page.locator('#view')).to_contain_text('同步与助手')
   assert rpc('export',format='json')['data']==before
   print('PASS leap day, English, wallet, drafts, ranges, keyboard trend and private pilot, unchanged ledger')
   my=rpc('view',month='2024-02',currency='MYR')['accounts'][1]['id']

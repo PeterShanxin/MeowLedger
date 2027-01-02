@@ -29,6 +29,11 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk
       - name: Build and test
         run: bash scripts/ci.sh
+      - name: Print web sheets
+        if: always()
+        run: |
+          python3 -m pip install -q pillow
+          python3 tests/system/sheets.py build
       - name: Check tracked files
         run: |
           git diff --exit-code

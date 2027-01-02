@@ -28,7 +28,7 @@ with TemporaryDirectory() as d,sync_playwright() as p:
   t.goto(url)
   def tap(text):t.get_by_role('button',name=text,exact=True).click()
   for name in ['经典','妙绘','极简']:
-   tap('更多');tap(name)
+   tap('设置');tap(name)
    for face in ['跟随主题','无衬线','衬线','等宽']:
     tap(face);expect(t.locator('.faces .selected')).to_have_text(face)
     t.evaluate('document.fonts.ready')
@@ -42,7 +42,7 @@ with TemporaryDirectory() as d,sync_playwright() as p:
     for record in values:
      assert record['same'] and record['equal'] and 'monospace' in record['family'] and record['track'] in ['normal','0px'],record
     print('PASS',name,face,'preview/list/input advance px',[round(v['step'],3) for v in values])
-    tap('×');tap('更多')
+    tap('×');tap('设置')
    tap('跟随主题');tap('明细')
   assert all(u.startswith(base) for u in req), 'expected loopback resources only'
   print('PASS 36 samples for digits, U+2212 minus, plus, decimal, comma, SGD MYR CNY. All observed requests local.')

@@ -22,13 +22,13 @@ async def exercise(url,db):
                 await released.wait()
                 await route.fulfill(response=response)
             await page.route("**/api/preview",delay,times=1)
-            await button("导入账单").click()
+            await button("导入旧账本").click()
             await choose(file)
             await asyncio.wait_for(held.wait(),8)
             await button("×").click()
             again=file=="later.zip"
             if again:
-                await button("导入账单").click()
+                await button("导入旧账本").click()
                 await choose("small.zip")
                 await expect(page.locator(".importPreview")).to_contain_text("12 笔")
             else:
@@ -67,8 +67,8 @@ async def exercise(url,db):
         with sqlite3.connect(db) as conn:
             assert conn.execute("SELECT count(*) FROM migration_links").fetchone()[0]==12
             conn.execute("UPDATE capacity SET used=?",(24*1024*1024-512*1024,))
-        await button("更多").click()
-        await button("导入备份").click()
+        await button("设置").click()
+        await button("导入账本").click()
         await choose("small.csv")
         await expect(page.locator("option[value=keep]")).to_have_js_property("disabled",True)
         await expect(page.locator("option[value=match]")).to_have_js_property("disabled",False)

@@ -88,7 +88,7 @@ def ui(a,b,server):
                 click('私人同步')
                 capture(stage,wait)
                 click('×')
-        click('更多')
+        click('设置')
         for i,skin in enumerate(['经典','妙绘','极简']):
             click(skin)
             click('私人同步')

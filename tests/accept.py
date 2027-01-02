@@ -46,7 +46,7 @@ with TemporaryDirectory() as tmp:
             page.goto(base+'#'+token)
             def click(name):
                 page.get_by_role('button',name=name,exact=True).click(timeout=12000)
-            click('更多')
+            click('设置')
             click('待审批建议')
             expect(page.locator('dialog')).to_contain_text('SGD 0.20')
             click('确认入账')

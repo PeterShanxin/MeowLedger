@@ -1,8 +1,8 @@
 # 导入旧账本 · Local imports
 
-空账本点「导入账单」。已有数据时打开「更多 → 导入备份」。优先选旧应用的完整 ZIP，在预览里核对币种、时区、笔数和日期范围，再点「确认导入」。只有表格时可以直接选表格。不要解压后单独选 source.json。保留原件，先导出当前账本。导入会追加记录，提交后没有整批撤销。
+空账本点「导入旧账本」。已有数据时打开「设置 → 导入账本」。优先选旧应用的完整 ZIP，在预览里核对币种、时区、笔数和日期范围，再点「确认导入」。只有表格时可以直接选表格。不要解压后单独选 source.json。保留原件，先导出当前账本。导入会追加记录，提交后没有整批撤销。
 
-Use **Import entries** on an empty ledger or **More → Import backup** later. Prefer the original ZIP over a table. Check currency, source time zone, dates and totals before confirming. Totals describe the entire file. “New” excludes undecided matches. Keep the originals and make a backup before merging. There is no batch undo after commit.
+Use **Import a book** on an empty ledger or **Settings → Import** later. Prefer the original ZIP over a table. Check currency, source time zone, dates and totals before confirming. Totals describe the entire file. “New” excludes undecided matches. Keep the originals and make a backup before merging. There is no batch undo after commit.
 
 ## 兼容范围
 

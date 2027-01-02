@@ -1,6 +1,6 @@
 # 私人加密同步 · 本地候选
 
-本功能默认关闭。它适合一位管理员的两个受信任设备。本地桌面服务仍只监听 127.0.0.1，Android 不开 HTTP 端口。点「更多 → 私人同步 → 启用同步」，输入自己的服务地址、这台设备独有的设备码及恢复密钥，确认后开始。配对时可取消「自动同步」，之后也可以切换，始终保留「立即同步」。没有常驻后台服务、注册页面、自动发现、跨用户共享、远程 MCP 或托管网页。
+本功能默认关闭。它适合一位管理员的两个受信任设备。本地桌面服务仍只监听 127.0.0.1，Android 不开 HTTP 端口。Android 点「设置 → 同步 → 启用同步」，网页版点「设置 → 私人同步 → 启用同步」，输入自己的服务地址、这台设备独有的设备码及恢复密钥，确认后开始。配对时可取消「自动同步」，之后也可以切换，始终保留「立即同步」。没有常驻后台服务、注册页面、自动发现、跨用户共享、远程 MCP 或托管网页。
 
 本分支只做了离线及隔离模拟验证。不要使用真实账本。同步不能替代备份。先主动导出完整 JSON 或 CSV，在另一空白环境验证原图、金额、币种与记录数。导出及 SQLite 仍是明文。
 
@@ -31,7 +31,7 @@ PAW_DB=private/two.db bash run.sh
 
 - 同步默认关闭。确认配对时，界面默认勾选前台自动同步。未勾选时仍执行本次配对和第一次核对。要立即停止后续自动请求，选「改为手动」。已发出的请求可能完成。手动操作可跨越前台切换。
 - Android 只在 Activity 恢复期间安排自动请求，无服务或定时唤醒。Web 由本机管理页面通知 Java 进程。页面可见时每 18 秒刷新 50 秒有效期，状态面板打开时每 2.5 秒刷新。隐藏时主动暂停，页面异常退出后最多等到有效期结束。5 分钟没有交互时暂停到下次使用。请只开一个管理标签页，多个标签共用会话和可见性。页面关闭不会清空进程内的凭据。桌面未接入操作系统凭据库，请锁定设备或退出 Java 进程。
-- 回到前台约 350 毫秒后核对。写入提交后等 1.5 秒，连续录入最长合并约 5 秒。每次最多 8 条，未完约 3.5 秒后继续。没有新写入时每 40 至 55 秒随机检查一次。在途请求、网络往返及退避可使实际时间更长。连接中断首次等待 8 至 12 秒，指数退避上限 15 分钟，限流至少等 60 秒。拒绝、冲突、校验错误、容量不足及未知错误暂停自动任务。先处理原因并人工重试。界面只显示本会话最近一次收到历史末端的本机时间，不证明其他设备已提交。冲突时请用「更多」的完整导出功能保留每台设备的数据。
+- 回到前台约 350 毫秒后核对。写入提交后等 1.5 秒，连续录入最长合并约 5 秒。每次最多 8 条，未完约 3.5 秒后继续。没有新写入时每 40 至 55 秒随机检查一次。在途请求、网络往返及退避可使实际时间更长。连接中断首次等待 8 至 12 秒，指数退避上限 15 分钟，限流至少等 60 秒。拒绝、冲突、校验错误、容量不足及未知错误暂停自动任务。先处理原因并人工重试。界面只显示本会话最近一次收到历史末端的本机时间，不证明其他设备已提交。冲突时请用「设置」里的完整导出功能保留每台设备的数据。
 - 「记住本机」默认不选。Android 在系统 AndroidKeyStore 中生成不可导出的 AES-256 密钥，用 GCM 随机 IV 封装地址、设备码、恢复密钥及模式。应用私有偏好只存认证密文。打开应用可自动解锁同步，没有另加生物验证或硬件证明。只在本人控制并设屏幕锁的设备勾选。验证失败会放弃凭据，需手动重新配对。锁定、关闭会删除封装和密钥。锁定只影响同步，不遮挡明文账本，也不撤销远端设备权限。拒绝、冲突、完整性、容量和未知错误会清除保存的凭据，保留账本及待发送记录。不要依赖 Android 系统备份或设备迁移。
 - 本地中继配置只监听回环地址。没有可直接部署的 Wrangler 配置、公共路由或线上服务。不要修改 Cloudflare 账号级 Access 设置，不要公开本机 Web。今后如另获批准，需使用独立的私有部署，禁用 workers.dev 和预览网址，限制指定路由，单独实测未授权拒绝、设备撤销、TLS、成本与日志。当前协议只带设备授权，未接入 Cloudflare Access。不要为适配它放宽账号策略。
 
@@ -62,6 +62,6 @@ PAW_DB=private/two.db bash run.sh
 
 ## Pilot availability and advanced setup
 
-This build has no managed endpoint or account service. The local status sheet shows cloud sync as unavailable. For the private self-hosted pilot open More → Private sync → Advanced · Self-hosted sync (更多 → 私人同步 → 高级 · 自建服务). Verify the endpoint, use one device code per device and keep the recovery key offline. Existing enrolled devices retain manual, automatic, lock and recovery actions.
+This build has no managed endpoint or account service. The local status sheet shows cloud sync as unavailable. For the private self-hosted pilot open Settings → Sync → Advanced · Self-hosted sync (设置 → 同步 → 高级 · 自建服务). Verify the endpoint, use one device code per device and keep the recovery key offline. Existing enrolled devices retain manual, automatic, lock and recovery actions.
 
 For a future managed release, supply the trusted service as release configuration. Enrollment needs a separately reviewed identity flow, device consent, revocation and key recovery UX. Keep recovery secrets out of URLs, logs and the service. Neither this note nor the unavailable status creates a hosted account or initiates a connection.

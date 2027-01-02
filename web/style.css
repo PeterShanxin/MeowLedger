@@ -469,7 +469,7 @@ dialog label{margin:6px 0}
 .actions>*{white-space:nowrap;padding:8px}
 .story{display:block;flex:none;width:90px;height:auto}
 .paint header b{font-size:25px;letter-spacing:.1em}
-.paint header b svg,.min header b svg{display:none}
+.min header b svg{display:none}
 .paint .hero,.min .hero{background:none;color:var(--ink);padding:6px 0;border-radius:0}
 .paint .hero:before,.paint .hero:after{display:none}
 .paint .hero small,.min .hero small{color:var(--sub)}
@@ -790,3 +790,12 @@ body .grid button{border-radius:8px}
 .importPreview input[type=checkbox]{vertical-align:middle;width:24px;margin:0 10px 0 0}
 #sheet details summary{cursor:pointer;line-height:48px}
 #sheet select{max-width:100%}
+
+/* Presses answer at once. Nothing moves when the system asks for less motion. */
+button:active{filter:brightness(.94)}
+@media(prefers-reduced-motion:no-preference){
+  button{transition:transform .14s ease-out,background-color .16s}
+  button:active{transform:scale(.97)}
+  dialog[open]{animation:rise .2s ease-out}
+  @keyframes rise{from{opacity:0;transform:translateY(14px)}}
+}

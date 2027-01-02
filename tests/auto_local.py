@@ -121,7 +121,7 @@ def ui(a,b,relay):
                 shot(label+str(i),wait_for)
                 click("×")
 
-        click("更多")
+        click("设置")
         trio("pair","恢复密钥")
         click("私人同步")
         click("高级 · 自建服务")

@@ -27,4 +27,4 @@ For a data-path change, compare the same seeded ledger on both revisions. Report
 
 ## Maintenance baseline
 
-The 0.2.4 baseline has 1,514 lines in Android Main, 617 in Ledger and 666 in the Web script including the generated illustration prelude. These are review aids, not pass/fail thresholds. When modifying a large method, give a cohesive new responsibility a small tested boundary. Avoid a broad rewrite in the same patch.
+Android Main has about 1,440 lines and each screen class under 500. Ledger has about 800, and the Web script about 1,000 including the generated illustration prelude. These are review aids, not pass/fail thresholds. When modifying a large method, give a cohesive new responsibility a small tested boundary. Avoid a broad rewrite in the same patch.

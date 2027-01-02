@@ -278,6 +278,17 @@ public class Probe extends Instrumentation {
     Intent intent = new Intent(getTargetContext(), Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     app = (Main) startActivitySync(intent);
     idle();
+    // The labels below are Chinese. A new install follows the emulator's own language first.
+    if (stage.equals("first") || stage.equals("fill")) {
+      boolean chinese = Locale.getDefault().getLanguage().equals("zh");
+      check(app.english != chinese, "a new install follows the phone language");
+      shot("phone-language");
+      ui(() -> {
+        app.prefs.edit().putBoolean("english", false).apply();
+        app.readLanguage();
+        app.draw();
+      });
+    }
   }
 
   // ---- Stages

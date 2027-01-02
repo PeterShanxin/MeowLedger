@@ -2,10 +2,10 @@
 from fontTools import subset
 from fontTools.ttLib import TTFont
 from pathlib import Path
-import sys,hashlib,string
+import sys,hashlib,string,re
 source=Path(sys.argv[1])
 assert hashlib.sha256(source.read_bytes()).hexdigest()=='812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d'
-text="妙记本月明细记一笔外观每日净支出分类资产总览我的账户每月账单本机数据新建账户从一个账户开始本月搜索原单退款每月支出变更记录设置预算"+string.ascii_letters+" "
+text=re.search(r'TITLES = "([^"]*)"',Path("android/Main.java").read_text())[1]+string.ascii_letters
 font=TTFont(source,recalcTimestamp=False)
 assert font['name'].getDebugName(6)=='ZCOOLKuaiLe-Regular'
 assert 'SIL Open Font License, Version 1.1' in font['name'].getDebugName(13)

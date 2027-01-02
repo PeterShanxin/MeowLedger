@@ -33,9 +33,11 @@ python3 tests/accept.py
 
 Use the optional `bench` argument to `paw.Test` to time a 50,000-row synthetic book. For Android use `bash setup.sh android`, `bash android.sh --with-probe`, `python3 tests/robo_deps.py` and `bash tests/android-test.sh`. Each Android build creates a new test identity. Build the app and probe in the same invocation.
 
-## Optional full-system smoke test
+## Device checks
 
-Only use an empty, disposable Android 9 x86 AVD with the Android platform tools on PATH. Start the AVD first. Set `ANDROID_SERIAL` to that emulator's serial from `adb devices`. Run `bash tests/system/verify.sh` after the paired build. The script refuses an existing app, installs both test packages, exercises the UI and restores the synthetic receipt into empty databases after a process restart. Discard the AVD afterwards. This step is separate from hosted CI.
+The `Android device checks` workflow runs the real app on empty emulators, from API 26 to the newest version, with gesture and button navigation. It updates the previous release over a synthetic book, then walks through first use, every page, rotation, large text, reduced motion, dark mode and the capture rules. Pictures are kept as a workflow artifact.
+
+To run the same script yourself, start an empty, disposable AVD and put the Android platform tools on PATH. Set `ANDROID_SERIAL` to that emulator's serial from `adb devices`. Build with `bash android.sh --with-probe`, then run `bash tests/system/device.sh`. Pass the aligned APK of an earlier build to include the update check. The script refuses an emulator that already has the app. Discard the AVD afterwards.
 
 ## Pull requests
 

@@ -1,0 +1,71 @@
+name: Android preview
+on:
+  pull_request:
+    paths:
+      - android.sh
+      - scripts/sign-preview.sh
+      - scripts/preview-signing-test.sh
+      - .github/workflows/android-preview.yml
+      - 'android/**'
+      - 'core/**'
+      - setup.sh
+      - dependencies.sha256
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signing-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned Android tools
+        run: bash setup.sh android
+      - name: Verify preview signing with an expendable key
+        run: bash scripts/preview-signing-test.sh
+  signed-preview:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: signing-check
+    environment: android-preview-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: android-preview-signing
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install pinned Android tools
+        run: bash setup.sh android
+      - name: Build unsigned preview
+        env:
+          PREVIEW_VERSION_CODE: ${{ github.run_number }}
+        run: bash android.sh --unsigned-preview "$PREVIEW_VERSION_CODE"
+      - name: Sign and verify enrolled preview identity
+        env:
+          MEOW_PREVIEW_KEYSTORE_B64: ${{ secrets.MEOW_PREVIEW_KEYSTORE_B64 }}
+          MEOW_PREVIEW_PASSWORD: ${{ secrets.MEOW_PREVIEW_PASSWORD }}
+          MEOW_PREVIEW_CERT_SHA256: ${{ vars.MEOW_PREVIEW_CERT_SHA256 }}
+          PREVIEW_VERSION_CODE: ${{ github.run_number }}
+        run: bash scripts/sign-preview.sh "$PREVIEW_VERSION_CODE"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: MeowLedger-signed-preview-${{ github.run_number }}
+          path: |
+            build/preview/MeowLedger-preview.apk
+            build/preview/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

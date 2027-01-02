@@ -309,12 +309,15 @@ public class Main extends Activity {
     edgeToEdge(getWindow());
     root.setOnApplyWindowInsetsListener(
         (v, i) -> {
-          insetLeft = i.getSystemWindowInsetLeft();
+          insetLeft = side(i, true);
           insetTop = i.getSystemWindowInsetTop();
-          insetRight = i.getSystemWindowInsetRight();
+          insetRight = side(i, false);
           // A sheet may bring up the keyboard. The bar behind it stays where it is.
-          insetBottom = Math.min(i.getSystemWindowInsetBottom(), i.getStableInsetBottom());
-          keyboard = i.getSystemWindowInsetBottom() - insetBottom;
+          // Before Android 11 the keyboard is part of the same number, and far taller than any bar.
+          int below = i.getSystemWindowInsetBottom();
+          if (Build.VERSION.SDK_INT >= 30) insetBottom = i.getInsets(WindowInsets.Type.systemBars()).bottom;
+          else if (below < dp(120)) insetBottom = below;
+          keyboard = Math.max(0, below - insetBottom);
           fit();
           return i;
         });
@@ -360,11 +363,26 @@ public class Main extends Activity {
   static void edgeToEdge(Window w) {
     w.setStatusBarColor(Color.TRANSPARENT);
     w.setNavigationBarColor(Color.TRANSPARENT);
+    if (Build.VERSION.SDK_INT >= 28) {
+      // Draw beside the camera too. Controls keep clear of it through side().
+      WindowManager.LayoutParams lp = w.getAttributes();
+      lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+          ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+          : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+      w.setAttributes(lp);
+    }
     if (Build.VERSION.SDK_INT >= 29) w.setNavigationBarContrastEnforced(false);
     if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
     else w.getDecorView().setSystemUiVisibility(w.getDecorView().getSystemUiVisibility()
         | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+  }
+
+  /** System bar or camera cutout, whichever reaches further in from that edge. */
+  static int side(WindowInsets i, boolean left) {
+    int bar = left ? i.getSystemWindowInsetLeft() : i.getSystemWindowInsetRight();
+    if (Build.VERSION.SDK_INT < 28 || i.getDisplayCutout() == null) return bar;
+    return Math.max(bar, left ? i.getDisplayCutout().getSafeInsetLeft() : i.getDisplayCutout().getSafeInsetRight());
   }
 
   /** Rotation, night mode and resizing redraw in place, so an open form keeps its draft. */
@@ -817,7 +835,7 @@ public class Main extends Activity {
     edgeToEdge(w);
     bars(w);
     whole.setOnApplyWindowInsetsListener((v, i) -> {
-      whole.setPadding(i.getSystemWindowInsetLeft(), i.getSystemWindowInsetTop() + dp(split ? 0 : 8), i.getSystemWindowInsetRight(), 0);
+      whole.setPadding(side(i, true), i.getSystemWindowInsetTop() + dp(split ? 0 : 8), side(i, false), 0);
       frame.setPadding(0, 0, 0, Math.max(i.getSystemWindowInsetBottom(), dp(14)));
       return i;
     });

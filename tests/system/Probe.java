@@ -86,6 +86,12 @@ public class Probe extends Instrumentation {
   }
 
   void touch(float x, float y) throws Exception {
+    // A sheet that is still arriving does not take touches yet.
+    boolean[] ready = new boolean[1];
+    for (int i = 0; i < 40 && !ready[0]; i++) {
+      runOnMainSync(() -> ready[0] = top().hasWindowFocus());
+      if (!ready[0]) SystemClock.sleep(100);
+    }
     long at = SystemClock.uptimeMillis();
     for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
       MotionEvent e = MotionEvent.obtain(at, SystemClock.uptimeMillis(), action, x, y, 0);
@@ -289,6 +295,10 @@ public class Probe extends Instrumentation {
     log("edges " + where + " screen " + box[5] + " page " + box[1] + " top inset " + box[3] + " bottom inset " + box[2] + " button ends " + box[0]);
     check(box[1] == box[5], where + " page reaches the bottom edge");
     check(box[4] == 0 && box[3] > 0, where + " page reaches the top edge");
+    if (Build.VERSION.SDK_INT < 29) {
+      int id = app.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+      check(box[2] >= app.getResources().getDimensionPixelSize(id), where + " knows the height of the buttons");
+    }
     check(box[0] <= box[5] - box[2], where + " add button clears the system area");
     check(box[5] - box[2] - box[0] < app.dp(40), where + " no dead strip under the bar");
   }

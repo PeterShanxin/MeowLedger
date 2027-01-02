@@ -50,6 +50,11 @@ launch_ms() {
   done | tail -5 | sort -n | sed -n 3p
 }
 
+# The pictures sit in the app's private folder on this throwaway emulator.
+adb root >/dev/null
+adb wait-for-device
+pull_shots() { adb pull "/data/data/$app/files/shots" "$out/" >/dev/null || true; }
+
 adb install "$out/probe.apk"
 if [ -n "${1:-}" ]; then
   sign "$1" "$out/base.apk"
@@ -60,11 +65,13 @@ if [ -n "${1:-}" ]; then
   stage upgraded
   echo "Median cold start with the same book: previous $before ms, this build $(launch_ms) ms"
   echo "Package size: previous $(stat -c %s "$out/base.apk"), this build $(stat -c %s "$out/new.apk") bytes"
+  pull_shots
   adb uninstall "$app"
 fi
 adb install "$out/new.apk"
 stage first
 stage restart
+pull_shots
 adb uninstall "$app"
 adb install "$out/new.apk"
 stage fill
@@ -95,8 +102,7 @@ if [ "${RECORD:-}" = 1 ]; then
   sleep 2
   adb pull /sdcard/tour.mp4 "$out/tour.mp4"
 fi
-adb root >/dev/null && adb wait-for-device
-adb pull "/data/data/$app/files/shots" "$out/" || true
+pull_shots
 if [ -n "${failed:-}" ]; then
   echo "Failed stages:$failed" >&2
   exit 1

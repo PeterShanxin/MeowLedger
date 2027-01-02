@@ -25,5 +25,6 @@ for test in bridge ui receipt_web type_metrics access accept; do
 done
 bash setup.sh android
 bash android.sh --with-probe
+python3 tests/test_robo_deps.py
 python3 tests/robo_deps.py
 bash tests/android-test.sh

@@ -1,5 +1,6 @@
 package paw;
 
+import android.animation.ValueAnimator;
 import android.view.*;
 import android.widget.*;
 
@@ -7,35 +8,36 @@ import android.widget.*;
 final class Welcome {
   static void draw(Main a) {
     if (a.pane.equals("first")) {
-      a.iconButton(a.head, Look.LEFT, a.u("返回", "Back"), () -> a.go(Main.HOME, "", -1));
-      a.head.setMinimumHeight(a.dp(52));
+      a.iconButton(a.head, Look.LEFT, a.u("返回", "Back"), () -> a.go(Main.HOME, "guideDone", -1));
       TextView t = a.text(a.main, a.u("先建一个账户", "Your first wallet"), 28, a.ink, true);
       a.headline(t, 28);
       a.pad(t, 0, 14);
-      Wallets.form(a, a.main, a.u("开始记账", "Start"));
+      Wallets.form(a, a.main, a.welcomeActions, a.u("开始记账", "Start"));
+      return;
+    }
+    if (a.pane.equals("guideDone")) {
+      a.iconButton(a.head, Look.LEFT, a.u("上一步", "Previous"), () -> a.go(Main.HOME, "guide3", -1));
+      a.gap(a.main, 38);
+      mark(a);
+      a.gap(a.main, 24);
+      TextView title = a.text(a.main, a.u("准备好了吗？", "Ready to begin?"), 30, a.ink, true);
+      a.headline(title, 30);
+      title.setGravity(Gravity.CENTER);
+      a.link(a.welcomeActions, a.u("先看看", "Look around"), () -> {
+        a.prefs.edit().putBoolean("skipped", true).apply();
+        a.go(Main.HOME, "", 1);
+      });
+      a.btn(a.welcomeActions, a.u("导入旧账本", "Import a book"), false, () -> a.open(13, "*/*"));
+      a.btn(a.welcomeActions, a.u("新建账本", "Create a book"), true, () -> a.go(Main.HOME, "first", 1));
       return;
     }
     int page = a.pane.equals("guide2") ? 1 : a.pane.equals("guide3") ? 2 : 0;
-    if (page > 0) a.iconButton(a.head, Look.LEFT, a.u("上一步", "Previous"), () ->
-        a.go(Main.HOME, page == 2 ? "guide2" : "", -1));
-    a.expand(a.text(a.head, "", 14, a.ink, false));
-    TextView later = a.link(a.head, a.u("先看看", "Look around"), () -> {
-      a.prefs.edit().putBoolean("skipped", true).apply();
-      a.go(Main.HOME, "", 1);
-    });
-    later.setTextColor(a.muted);
+    TextView skip = a.link(a.head, a.u("跳过", "Skip"), () -> a.go(Main.HOME, "guideDone", 1));
+    skip.setTextColor(a.muted);
     int high = a.getResources().getConfiguration().screenHeightDp;
     a.gap(a.main, Math.min(34, Math.max(6, (high - 590) / 2)));
     if (page == 0) {
-      if (a.skin == 1) a.illustration(a.main, 0, 212);
-      else {
-        ImageView mark = new ImageView(a);
-        mark.setImageDrawable(a.mark(a.skin == 0));
-        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(a.dp(124), a.dp(124));
-        lp.gravity = Gravity.CENTER;
-        a.main.addView(mark, lp);
-      }
+      mark(a);
     } else if (page == 1) entryExample(a);
     else statsExample(a);
     a.gap(a.main, 18);
@@ -49,7 +51,7 @@ final class Welcome {
     name.setGravity(Gravity.CENTER);
     TextView line = a.text(a.main, details[page], 16, a.muted, false);
     line.setGravity(Gravity.CENTER);
-    LinearLayout dots = a.box(a.main, true);
+    LinearLayout dots = a.box(a.welcomeActions, true);
     dots.setGravity(Gravity.CENTER);
     dots.setContentDescription(a.u("第 " + (page + 1) + " 页，共 3 页", "Page " + (page + 1) + " of 3"));
     a.pad(dots, 0, 10);
@@ -61,15 +63,37 @@ final class Welcome {
       lp.setMargins(a.dp(3), 0, a.dp(3), 0);
       dots.addView(dot, lp);
     }
-    a.btn(a.main, page == 2 ? a.u("开始记账", "Start a book") : a.u("下一步", "Next"), true,
-        () -> a.go(Main.HOME, page == 0 ? "guide2" : page == 1 ? "guide3" : "first", 1));
-    if (page != 2)
-      a.link(a.main, a.u("跳过引导", "Skip guide"), () -> a.go(Main.HOME, "first", 1)).setGravity(Gravity.CENTER);
-    if (page != 1)
-      a.btn(a.main, a.u("导入旧账本", "Import a book"), false, () -> a.open(13, "*/*"));
+    a.btn(a.welcomeActions, a.u("下一步", "Next"), true,
+        () -> a.go(Main.HOME, page == 0 ? "guide2" : page == 1 ? "guide3" : "guideDone", 1));
   }
 
-  // Small, non-interactive examples built from the actual theme roles and icons.
+  private static void mark(Main a) {
+    if (a.skin == 1) a.illustration(a.main, 0, 212);
+    else {
+      ImageView mark = new ImageView(a);
+      mark.setImageDrawable(a.mark(a.skin == 0));
+      mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(a.dp(124), a.dp(124));
+      lp.gravity = Gravity.CENTER;
+      a.main.addView(mark, lp);
+    }
+    View artwork = a.main.getChildAt(a.main.getChildCount() - 1);
+    if (ValueAnimator.areAnimatorsEnabled()) {
+      artwork.setScaleX(.94f);
+      artwork.setScaleY(.94f);
+      later(artwork, 100, () -> artwork.animate().scaleX(1f).scaleY(1f)
+          .setInterpolator(Look.EASE).setDuration(430).start());
+    }
+  }
+
+  // Finite native demonstrations. No timers or animation continue after the page is left.
+  private static void later(View view, int delay, Runnable action) {
+    if (!ValueAnimator.areAnimatorsEnabled()) return;
+    view.postDelayed(() -> {
+      if (view.isAttachedToWindow() && ValueAnimator.areAnimatorsEnabled()) action.run();
+    }, delay);
+  }
+
   private static void entryExample(Main a) {
     LinearLayout card = a.card(a.main, a.paper);
     a.pad(card, 16, 12);
@@ -82,11 +106,13 @@ final class Welcome {
     row.setGravity(Gravity.CENTER);
     int[] icons = {9, 10, 11};
     String[] names = {a.u("餐饮", "Food"), a.u("交通", "Travel"), a.u("购物", "Shop")};
+    ImageView selected = null;
     for (int i = 0; i < icons.length; i++) {
       LinearLayout cell = a.box(row, false);
       a.expand(cell);
       cell.setGravity(Gravity.CENTER_HORIZONTAL);
       ImageView pic = a.badge(cell, icons[i], 44, i == 0 ? a.accent : a.soft, i == 0 ? a.paper : a.accent);
+      if (i == 0) selected = pic;
       if (a.skin == 2) {
         a.pad(pic, 9, 9);
         pic.setBackground(new Look.Surface(i == 0 ? a.accent : a.bg, 0, a.line, a.dp(1), false));
@@ -100,6 +126,31 @@ final class Welcome {
     ImageView plus = a.badge(action, Look.PLUS, 48, a.accent, a.paper);
     plus.setBackground(new Look.Surface(a.accent, a.corner(true), 0, 0, false));
     ((LinearLayout.LayoutParams) plus.getLayoutParams()).rightMargin = 0;
+    TextView shortcut = a.text(action, a.u("每月账单", "Monthly bills"), 13, a.accent, true);
+    a.pad(shortcut, 9, 6);
+    shortcut.setBackground(new Look.Surface(a.soft, a.corner(true), 0, 0, false));
+    shortcut.setVisibility(ValueAnimator.areAnimatorsEnabled() ? View.INVISIBLE : View.VISIBLE);
+    shortcut.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    ImageView choice = selected;
+    if (ValueAnimator.areAnimatorsEnabled()) {
+      amount.setText("0.00");
+      later(plus, 250, () -> plus.animate().scaleX(.86f).scaleY(.86f).setDuration(170)
+          .withEndAction(() -> plus.animate().scaleX(1f).scaleY(1f).setDuration(170).start()).start());
+      later(amount, 580, () -> amount.setText("12.00"));
+      later(amount, 810, () -> amount.setText("12.80"));
+      later(choice, 1050, () -> choice.animate().scaleX(1.12f).scaleY(1.12f).setDuration(180)
+          .withEndAction(() -> choice.animate().scaleX(1f).scaleY(1f).setDuration(180).start()).start());
+      // A small, sustained press demonstrates the long-press shortcut.
+      later(plus, 1440, () -> plus.animate().scaleX(.90f).scaleY(.90f).setDuration(420)
+          .withEndAction(() -> {
+            if (!plus.isAttachedToWindow()) return;
+            shortcut.setVisibility(View.VISIBLE);
+            shortcut.setAlpha(0);
+            shortcut.animate().alpha(1).setDuration(180).start();
+            plus.animate().scaleX(1f).scaleY(1f).setDuration(160).start();
+          }).start());
+    }
+
   }
 
   private static void statsExample(Main a) {
@@ -119,6 +170,13 @@ final class Welcome {
       View bar = new View(a);
       bar.setBackground(new Look.Surface(a.accent, a.dp(4), 0, 0, false));
       row.addView(bar, a.dp(values[i]), a.dp(9));
+      if (ValueAnimator.areAnimatorsEnabled()) {
+        bar.setScaleX(.1f);
+        later(bar, 200 + i * 130, () -> {
+          bar.setPivotX(0);
+          bar.animate().scaleX(1f).setInterpolator(Look.EASE).setDuration(520).start();
+        });
+      }
       a.gap(card, 6);
     }
   }

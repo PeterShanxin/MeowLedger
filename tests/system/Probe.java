@@ -399,7 +399,9 @@ public class Probe extends Instrumentation {
     tap("下一步");
     shot("welcome-stats");
     named("welcome-stats");
-    tap("开始记账");
+    tap("下一步");
+    shot("welcome-done");
+    tap("新建账本");
     shot("first-wallet");
     tap("现金");
     // The system keyboard must leave the field and the button reachable.

@@ -39,6 +39,8 @@ public class LargeText extends NarrowSmoke {
       idle();
       assertEquals(2f, app.getResources().getConfiguration().fontScale, 0.001f);
       frame("welcome");
+      tap("跳过");
+      frame("welcome-done");
       tap("先看看");
       fixture();
       String note = "出差往返长途交通票据与临时改签差额核对，第二段旅程单独报销。";

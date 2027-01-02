@@ -181,6 +181,14 @@ public class NarrowSmoke extends AndroidSmoke {
     }
   }
 
+  private int actionBottom(String label) {
+    View v = get(label);
+    assertSame(app.welcomeActions, v.getParent());
+    int[] at = new int[2];
+    v.getLocationOnScreen(at);
+    return at[1] + v.getHeight();
+  }
+
   @Test
   public void welcomeAcrossThemes() throws Exception {
     try (var controller = Robolectric.buildActivity(Main.class).setup()) {
@@ -193,10 +201,19 @@ public class NarrowSmoke extends AndroidSmoke {
           idle();
           String key = "guide-" + skin + "-" + dark;
           frame(key + "-hello");
+          int bottom = actionBottom("下一步");
           tap("下一步");
           frame(key + "-entry");
+          assertEquals(bottom, actionBottom("下一步"));
           tap("下一步");
           frame(key + "-stats");
+          assertEquals(bottom, actionBottom("下一步"));
+          tap("下一步");
+          frame(key + "-done");
+          assertEquals(bottom, actionBottom("新建账本"));
+          tap("新建账本");
+          frame(key + "-setup");
+          assertEquals(bottom, actionBottom("开始记账"));
         }
       }
       assertTrue(String.join("\n", faults), faults.isEmpty());
@@ -213,7 +230,9 @@ public class NarrowSmoke extends AndroidSmoke {
       frame("welcome-entry");
       tap("下一步");
       frame("welcome-stats");
-      tap("开始记账");
+      tap("下一步");
+      frame("welcome-done");
+      tap("新建账本");
       frame("first-wallet");
       back();
       tap("先看看");

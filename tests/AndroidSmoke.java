@@ -109,7 +109,8 @@ public class AndroidSmoke {
   /** From the welcome page to an empty book with one wallet. */
   void begin(String name) throws Exception {
     idle();
-    tap("跳过引导");
+    tap("跳过");
+    tap("新建账本");
     fill("账户名称", name);
     tap("开始记账");
   }
@@ -150,15 +151,19 @@ public class AndroidSmoke {
       app = controller.get();
       idle();
       assertFalse(app.nav.shown());
-      get("导入旧账本");
+      assertFalse(shown("导入旧账本"));
+      assertFalse(shown("先看看"));
       tap("下一步");
       get("记一笔");
+      assertFalse(shown("导入旧账本"));
       tap("下一步");
       get("收支统计");
-      tap("上一步");
+      back();
       get("记一笔");
       tap("下一步");
-      tap("开始记账");
+      tap("下一步");
+      get("导入旧账本");
+      tap("新建账本");
       get("先建一个账户");
       back();
       tap("先看看");

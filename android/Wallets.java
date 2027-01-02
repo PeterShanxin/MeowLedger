@@ -84,6 +84,10 @@ final class Wallets {
   }
 
   static void form(Main a, LinearLayout b, String done) {
+    form(a, b, b, done);
+  }
+
+  static void form(Main a, LinearLayout b, LinearLayout actions, String done) {
     EditText name = a.input(b, a.u("账户名称", "Wallet name"), "", false);
     LinearLayout ideas = a.box(b, true);
     for (String word : a.u("现金 银行卡 电子钱包", "Cash Bank E-wallet").split(" "))
@@ -94,7 +98,7 @@ final class Wallets {
     EditText open = a.input(b, "0", "", true);
     open.setContentDescription(a.u("现在有多少", "Balance now"));
     a.gap(b, 6);
-    a.btn(b, done, true, () -> a.save(json("kind", "account", "note", a.val(name), "category", a.val(code),
+    a.btn(actions, done, true, () -> a.save(json("kind", "account", "note", a.val(name), "category", a.val(code),
         "amount", a.val(open).isEmpty() ? "0" : a.val(open))));
   }
 

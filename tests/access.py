@@ -35,7 +35,7 @@ with TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert page.evaluate('!document.querySelector("dialog").open||document.querySelector("dialog").scrollWidth<=document.querySelector("dialog").clientWidth'),name
   small=page.evaluate("""Array.from(document.querySelectorAll('button,select,input')).filter(x=>x.offsetHeight && (x.offsetHeight<48 || x.offsetWidth<48)).map(x=>[x.innerText,x.id,x.offsetWidth,x.offsetHeight])""")
   assert not small,(name,small)
-  page.screenshot(path=out/(name+'.png'))
+  page.screenshot(path=out/(name+'.png'),animations='disabled')
  def ratios(key):
   p=page.evaluate("""Object.fromEntries(['--ink','--bg','--paper','--sub','--a','--soft','--hero','--warn'].map(k=>[k,getComputedStyle(document.body).getPropertyValue(k).trim()]))""")
   pairs=[('ink','bg'),('ink','paper'),('sub','bg'),('sub','paper'),('a','paper'),('a','bg'),('a','soft'),('warn','paper')]
@@ -51,7 +51,7 @@ with TemporaryDirectory() as tmp,sync_playwright() as pw:
   return call("export",format="json")["data"]
  launch()
  try:
-  click("更多");click("妙绘");selected("妙绘");click("等宽");waitface("等宽")
+  click("设置");click("妙绘");selected("妙绘");click("等宽");waitface("等宽")
   click('深浅切换'); page.evaluate('writing')
   assert call("appearance")["value"]=="113"
   check("override")
@@ -60,13 +60,13 @@ with TemporaryDirectory() as tmp,sync_playwright() as pw:
  launch()
  try:
   assert old!=url.split('#')[0]
-  click('更多');selected('妙绘');waitface('等宽')
+  click('设置');selected('妙绘');waitface('等宽')
   assert page.locator('body').get_attribute('class')=='paint dark'
   click('经典');selected('经典');waitface('等宽')
   click("跟随主题");waitface("跟随主题");click('深浅切换')
   print("PASS font override persisted across process and new port, style independent, reset")
   for n,k in enumerate(['经典','妙绘','极简']):
-   click(k);selected(k);click("明细");page.get_by_text("从一个账户开始").wait_for();check("empty"+str(n));click("更多")
+   click(k);selected(k);click("明细");page.get_by_text("从一个账户开始").wait_for();check("empty"+str(n));click("设置")
   a=call('add',kind='account',note='日常钱包',category='SGD',amount='1000')['id']
   d=call('add',kind='account',note='QA-MYR',category='MYR',amount='0')['id']
   note='出差往返长途交通票据与临时改签差额核对，第二段旅程单独报销。'
@@ -104,7 +104,7 @@ with TemporaryDirectory() as tmp,sync_playwright() as pw:
      expect(page.locator("#view")).to_contain_text('−11,513.92')
      expect(page.locator("#view")).to_contain_text('530.10')
      check(name+'-assets');click('统计');page.locator('.chart').wait_for();check(name+'-stats')
-     click('更多');selected(k)
+     click('设置');selected(k)
     click('深浅切换')
   assert ledger()==before
   print("PASS all 12 combinations at 320x640 and 320x355 reduced viewport, visible controls 48px, ledger unchanged")

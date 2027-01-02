@@ -18,7 +18,7 @@ import org.robolectric.*;
 import org.robolectric.annotation.*;
 
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 34, manifest = Config.NONE, qualifiers = "w320dp-h640dp-xhdpi")
+@Config(sdk = 34, manifest = Config.NONE, qualifiers = "zh-rCN-w320dp-h640dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class ReceiptSmoke extends AndroidSmoke {
   static ImageView photo(View v) {

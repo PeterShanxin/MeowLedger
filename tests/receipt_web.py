@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     start('source')
     try:
         picture();print('PASS actual JVM process restart, 360x176 receipt SHA-256',checksum.hex())
-        click('×');click('更多')
+        click('×');click('设置')
         for f in ('CSV','JSON'):
             with page.expect_download() as saved:click('导出 '+f)
             saved.value.save_as(tmp+'/copy.'+f.lower())
@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         start('empty-'+f)
         try:
             expect(page.get_by_role('button',name='新建账户')).to_be_visible()
-            click('更多');click('导入备份')
+            click('设置');click('导入账本')
             page.locator('input[type=file]').set_input_files(tmp+'/copy.'+f)
             click('检查文件');page.wait_for_selector('dialog',state='hidden')
             click('明细');picture()

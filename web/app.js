@@ -84,7 +84,7 @@ function language(en){
   document.documentElement.lang=english?"en":"zh-CN";
   $("header b").lastChild.textContent=u("妙记","MeowLedger");
   $("#skin").setAttribute("aria-label",u("深浅切换","Toggle theme"));
-  tabs = [u("明细", "Ledger"), u("统计", "Stats"), u("记一笔", "Add"), u("账户", "Wallets"), u("更多", "More")];
+  tabs = [u("明细", "Ledger"), u("统计", "Stats"), u("记一笔", "Add"), u("账户", "Wallets"), u("设置", "Settings")];
   fonts=[u("跟随主题", "Use theme"),u("无衬线", "Sans"),u("衬线", "Serif"),u("等宽", "Mono")];
   kinds = {
   expense: u("支出", "Expense"),
@@ -154,7 +154,7 @@ function heading(title,i){
 function appearance(){
  let current=family();
  return heading(u("外观", "Appearance"),3)+'<div class="chips themes">'+[u("经典", "Classic"),u("妙绘", "Sketch"),u("极简", "Minimal")].map((v,i)=>button(v,"skin:"+i,skin===families[i]?"selected":"")).join("")+'</div>'+
- card("<div class=\"sample\"><small>"+u("字体 · ", "Font · ")+(skin==="paint" && face===0 ? u("站酷快乐体标题", "ZCOOL KuaiLe titles") : fonts[current])+(face===0?u("　/　跟随主题", " / Use theme"):'')+"</small><b>"+u("日常钱包　Wallet", "Daily wallet")+"</b><span>SGD −1,280.50　 ¥ 36.00</span></div>")+
+ card("<div class=\"sample\"><small>"+u("字体 · ", "Font · ")+(skin==="paint" && face===0 ? u("站酷快乐体标题", "ZCOOL KuaiLe titles") : fonts[current])+(face===0?u("　/　跟随主题", " / Use theme"):'')+"</small><b>"+u("燕麦拿铁", "Oat latte")+"</b><span>−6.80　 +2,800.00</span></div>")+
  '<div class="chips faces">'+[1,2,3,0].map(i=>button(fonts[i],"face:"+i,face===i?"selected":"")).join("")+'</div>';
 }
 const paths = [
@@ -170,6 +170,7 @@ const paths = [
   "M4 20v-6m7 6V4m7 16V9",
   "M3 7h18v13H3ZM3 7l14-4v4m4 5h-6v4h6",
   "M5 7h14l-4-4m4 14H5l4 4",
+  "M4 7.5h9m5 0h2M4 16.5h2m5 0h9M15.5 5v5M8.5 14v5",
 ];
 const icon = (i) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${i === 7 ? 3.8 : 1.8}" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[i]}"/></svg>`;
@@ -470,6 +471,9 @@ function syncPanel(s, pair=false) {
     (s.enabled?button(u("关闭同步", "Turn off sync"),"disconnect","soft"):"")+"</div>"+help);
   track(s);
 }
+const menu = (title, rows) =>
+  "<h2>" + title + "</h2>" +
+  card(rows.map(([n, a]) => button(n + "<span aria-hidden=true>›</span>", a, "row menu")).join(""));
 function more() {
   return (
     '<div class="settings"><section><div id="appearance" style="display:contents">'+appearance()+'</div>'+button(english?'简体中文':'English','language','link')+'</section><section>'+line("<h2>"+u("每月账单", "Monthly bills")+"</h2>", button(u("＋ 新建", "＋ New"), "rule", "link")) +
@@ -487,22 +491,18 @@ function more() {
         )
         .join("") || "<small>"+u("暂无账单", "No bills")+"</small>",
     ) +
-    "</section><section><h2>"+u("本机数据", "Local data")+"</h2>" +
-    card(
-      [
-        [u("私人同步", "Private sync"), "sync"],
-        [u("待审批建议", "Suggestions"), "pending"],
-        [u("变更记录", "Activity"), "history"],
-        [u("导出 JSON", "Export JSON"), "export:json"],
-        [u("导出 CSV", "Export CSV"), "export:csv"],
-        [u("导入备份", "Import backup"), "import"],
-        [u("通用模板导入", "Import template"), "template"],
-      ]
-        .map(([n, a]) =>
-          button(n + "<span aria-hidden=true>›</span>", a, "row menu"),
-        )
-        .join(""),
-    ) +
+    "</section><section>" +
+    menu(u("账本", "Ledger data"), [
+      [u("导入账本", "Import"), "import"],
+      [u("通用模板导入", "Import template"), "template"],
+      [u("导出 JSON", "Export JSON"), "export:json"],
+      [u("导出 CSV", "Export CSV"), "export:csv"],
+      [u("变更记录", "Activity"), "history"],
+    ]) +
+    menu(u("同步与助手", "Sync and assistant"), [
+      [u("私人同步", "Private sync"), "sync"],
+      [u("待审批建议", "Suggestions"), "pending"],
+    ]) +
     "<details><summary>"+u("隐私与 MCP", "Privacy and MCP")+"</summary><p>"+u("备份含原图与备注。MCP 可读取账目，建议需在本机审批。请勿分享管理链接。", "Backups contain original images and notes. MCP can read entries. Review suggestions locally. Keep the management link private.")+"</p></details></section></div>"
   );
 }
@@ -514,7 +514,7 @@ async function refresh() {
   $("nav").innerHTML = tabs
     .map((t, i) =>
       button(
-        icon([8, 9, 6, 10, 7][i]) + t,
+        icon([8, 9, 6, 10, 12][i]) + t,
         "page:" + i,
         i === 2 ? "add" : page === i ? "active" : "",
       ),
@@ -528,7 +528,7 @@ async function refresh() {
         ? card(
             '<div class="empty">' + art(3) + "<b>"+u("从一个账户开始", "Start with a wallet")+"</b>" +
               button(u("新建账户", "New wallet"), "account", "primary") +
-              button(u("导入账单","Import entries"),"import","link") +
+              button(u("导入旧账本","Import a book"),"import","link") +
               "</div>",
           )
         : '<div class="spread"><aside>'+hero()+calendar()+'</aside>'+bills()+'</div>'
@@ -938,7 +938,7 @@ function importFile(template) {
     select("zone",u("时区","Time zone"),importZones(),"Asia/Singapore")+
     select("dateFormat",u("表格日期","Table dates"),["yyyy-MM-dd","dd/MM/yyyy","MM/dd/yyyy","yyyy/MM/dd"],"yyyy-MM-dd")+
     '</details>';
-  modal(template ? u("通用模板 · 无校验码","Unverified template") : u("导入账单","Import entries"),
+  modal(template ? u("通用模板 · 无校验码","Unverified template") : u("导入账本","Import"),
     '<label>'+ (template?"CSV":"ZIP · XLS · CSV · JSON")+
     '<input type="file" name="file" required accept="'+(template?".csv":".zip,.xls,.csv,.json")+'"></label>'+settings,
     async ({file,...options},again,current) => {

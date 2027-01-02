@@ -175,6 +175,42 @@ for d in [
  'M5 20 L8 14 L18 3 L21 6 L11 17 Z M4 21 L19 21'
 ]:
  scenes.append([[-1,8,3.6 if len(scenes)==8 else 1.9,d]])
+def ring(x,y,r):
+ k=round(r*.5523,2)
+ return (f'M{x} {y-r} C{x+k} {y-r} {x+r} {y-k} {x+r} {y} C{x+r} {y+k} {x+k} {y+r} {x} {y+r} '
+         f'C{x-k} {y+r} {x-r} {y+k} {x-r} {y} C{x-r} {y-k} {x-k} {y-r} {x} {y-r} Z ')
+def icon(d,w=1.9):
+ return [[-1,8,w,re.sub(r'(\d+\.\d{3,})',lambda m:str(round(float(m[1]),2)),d)]]
+# Interface symbols. Keep the order: Icons in android/Look.java names these positions.
+for d in [
+ ring(10.5,10.5,6.5)+'M15.5 15.5 L20.5 20.5',
+ 'M3.5 7 L13 7 M19 7 L20.5 7 M3.5 17 L5 17 M11 17 L20.5 17 '+ring(16,7,3)+ring(8,17,3),
+ 'M6 9.5 L12 15.5 L18 9.5','M9.5 6 L15.5 12 L9.5 18','M14.5 6 L8.5 12 L14.5 18',
+ 'M6 6 L18 18 M18 6 L6 18',
+ 'M9 5 L20.5 5 L20.5 19 L9 19 L3 12 Z M12 9.5 L17 14.5 M17 9.5 L12 14.5',
+ 'M4 6 L20 6 L20 20 L4 20 Z M4 10.5 L20 10.5 M8 3.5 L8 7 M16 3.5 L16 7',
+ 'M4 5 L20 5 L20 19 L4 19 Z M4 16 L9 11 L13.5 15.5 L16 13 L20 17 '+ring(15,9,1.2),
+ ring(12,12,8.5)+'M12 3.5 L12 20.5 M15.5 5 L15.5 19 M18.5 7 L18.5 17',
+ ring(12,12,8.5)+'M3.5 12 L20.5 12 M12 3.5 C8 8 8 16 12 20.5 C16 16 16 8 12 3.5',
+ 'M5 11 L5 7 L19 7 L16 4 M19 13 L19 17 L5 17 L8 20',
+ 'M12 4 L12 15 M7.5 10.5 L12 15 L16.5 10.5 M4 16 L4 20 L20 20 L20 16',
+ 'M12 15 L12 4 M7.5 8.5 L12 4 L16.5 8.5 M4 16 L4 20 L20 20 L20 16',
+ ring(12,12,8.5)+'M12 7.5 L12 12 L15.5 14',
+ 'M7 18.5 C2.5 18.5 2.5 12.5 7 12.5 C7 6 15.5 5.5 16.5 11 C21.5 11 21.5 18.5 17 18.5 Z',
+ ring(12,12,8.5)+'M12 11 L12 16 M12 8 L12.2 8',
+ 'M5 7 L19 7 M9 7 L9.5 4 L14.5 4 L15 7 M7 7 L8 20 L16 20 L17 7',
+ 'M9 5 L4.5 9.5 L9 14 M4.5 9.5 L15 9.5 C21 9.5 21 18.5 15 18.5 L10 18.5',
+ 'M4 12 L12 4 L20 4 L20 12 L12 20 Z M16 8 L16.2 8',
+ 'M5 12.5 L10 17.5 L19 7',
+ 'M12 20 C4 14 3 10 5 7 C7.5 4 11 5.5 12 8 C13 5.5 16.5 4 19 7 C21 10 20 14 12 20 Z',
+ 'M12 6 C9 4 6 4 3.5 5 L3.5 19 C6 18 9 18 12 20 C15 18 18 18 20.5 19 L20.5 5 C18 4 15 4 12 6 Z M12 6 L12 20',
+ 'M7 3 L17 3 L17 21 L7 21 Z M11 18 L13 18',
+ 'M4 10 L20 10 L20 20 L4 20 Z M12 10 L12 20 M12 10 C7 10 6 4 9.5 4 C12 4 12 8 12 10 C12 8 12 4 14.5 4 C18 4 17 10 12 10',
+ 'M3 13 L21 4 L15.5 20 L11.5 14 Z M11.5 14 L21 4',
+ ring(6.5,11,1.5)+ring(10,6.5,1.5)+ring(14,6.5,1.5)+ring(17.5,11,1.5)+'M12 12 C8 12 6 20 10 19.5 C11.5 19 12.5 19 14 19.5 C18 20 16 12 12 12 Z',
+ 'M6 4 L18 4 M6 4 L6 20 M18 4 L18 20 M6 20 L18 20 M9 8 L15 8 M9 12 L15 12 M9 16 L12 16',
+]:
+ scenes.append(icon(d))
 # Java stores path data once. Parsing is lazy and bounded to these fixed, trusted shapes.
 template=Path('tests/PocketArt.template').read_text()
 rows=['{'+','.join('"'+str(f)+' '+str(s)+' '+str(w)+' '+d+'"' for f,s,w,d in scene)+'}' for scene in scenes]

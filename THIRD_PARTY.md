@@ -23,7 +23,7 @@ CI 工作流按提交固定 GitHub Actions。操作系统、JDK 21 和 Python 3.
 
 参考 [Meowcal Sub 的 Sketch](https://github.com/PeterShanxin/Meowcal-Sub/tree/main/src/assets/sketch) 的视觉语言。查阅了 cup.svg、noodles.svg、home-art.ts、sketch.css、sketch-controls.css、sketch-tokens.css、art.css 及插图生成脚本。其 [LICENSE-NOTICE](https://github.com/PeterShanxin/Meowcal-Sub/blob/main/LICENSE-NOTICE.md) 规定社区源码使用 AGPL-3.0-only，名称与商标另行管理。没有复制、分发其图稿、标志或生成器。此版小鸟、钱包、硬币、账本、柱图、票据和铅笔均重新设计并用本项目的路径描述绘制。开发源见 tests/illustrate.py、tests/PocketArt.template。只在修改插图时运行 python3 tests/illustrate.py，输出为 Android Canvas 及 Web 内联 SVG 的绘制数据，两端无需安装额外绘图库。
 
-启动图标 [mark.xml](android/res/drawable/mark.xml) 为本项目自绘的几何账本图形。导航和分类图形由项目内的路径数据绘制。模拟收据由测试代码生成。没有捆绑第三方图片或图标库。
+启动图标 [mark_front.xml](android/res/drawable/mark_front.xml) 为本项目自绘的猫耳小票。导航和分类图形由项目内的路径数据绘制。模拟收据由测试代码生成。没有捆绑第三方图片或图标库。
 
 ## 妙绘标题字形
 

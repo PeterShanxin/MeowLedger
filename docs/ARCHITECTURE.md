@@ -18,7 +18,9 @@ stdio client → Mcp → restricted Ledger operations → same desktop SQLite fi
 
 ## Platforms
 
-The Android app uses Java Views, an activity worker and system file pickers. The package remains `org.meow.pocket.preview`. Its local ledger is `meow.db`. The manifest requests INTERNET for opt-in sync and forbids cleartext traffic. Auto schedules bounded checks off the UI thread. Sync serializes checks and manual requests. DeviceKey optionally seals Android session credentials. The shared Ledger lock covers short database steps only. Themes are stored in private preferences.
+The Android app uses Java Views, an activity worker and system file pickers. `Main` owns navigation, theme roles, window insets and the sheet helper. One class draws each screen: `Home`, `Report`, `Wallets`, `Welcome`, `Settings`, and `Entry` for recording. `Look` holds the icons, press feedback and short transitions, which stop when the system turns animation off. Every sheet is a full-window dialog with its content at the bottom, so the keyboard and the system bars are handled in one place.
+
+A new ledger opens on the welcome screen. A ledger with any wallet never does.  The package remains `org.meow.pocket.preview`. Its local ledger is `meow.db`. The manifest requests INTERNET for opt-in sync and forbids cleartext traffic. Auto schedules bounded checks off the UI thread. Sync serializes checks and manual requests. DeviceKey optionally seals Android session credentials. The shared Ledger lock covers short database steps only. Themes are stored in private preferences.
 
 The desktop launcher starts JDK 21 with the pinned JARs. The browser uses native HTML, CSS and JavaScript. The local server binds to a random port on IPv4 loopback. It verifies the host, checks the origin when present and requires a per-process bearer credential for management API calls. Desktop appearance is a separate file next to the database. UI preferences do not travel with backups.
 

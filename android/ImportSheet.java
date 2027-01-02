@@ -76,11 +76,7 @@ final class ImportSheet {
     String title=write?u("正在导入…","Importing…"):u("正在检查…","Checking…");
     LinearLayout busy=sheet(title);
     Dialog current=a.dialog;
-    if(write){
-      current.setCancelable(false);
-      busy.removeAllViews();
-      a.text(busy,title,17,a.ink,true);
-    }
+    if(write)a.hold();
     ProgressBar progress=new ProgressBar(a);
     progress.setContentDescription(title);
     progress.setAccessibilityLiveRegion(android.view.View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -99,8 +95,10 @@ final class ImportSheet {
             a.statusText(e.getMessage()) : u("无法读取文件，请核对格式","Cannot read file. Check the format."));
       }
     },r->{
-      if(current!=a.dialog || !current.isShowing())return;
-      current.dismiss();
+      boolean open=current==a.dialog && current.isShowing();
+      // A finished write always shows its result, even if something else closed the sheet.
+      if(!open && !write)return;
+      if(open)current.dismiss();
       if(r.has("problem")){
         LinearLayout b=sheet(u("未导入","Nothing imported"));
         a.text(b,s(r,"problem"),16,a.ink,false);
@@ -125,16 +123,19 @@ final class ImportSheet {
   void review(JSONObject r){
     LinearLayout b=sheet(u("导入预览","Import preview"));
     int n=r.optInt("added"), overlaps=r.optInt("overlaps");
-    a.text(b,s(r,"format")+"　"+r.optInt("count")+u(" 笔"," entries"),21,a.ink,true);
+    a.text(b,s(r,"format")+"　"+String.format(Locale.ROOT,"%,d",r.optInt("count"))+u(" 笔"," entries"),24,a.ink,true);
     a.text(b,s(r,"first")+" – "+s(r,"last"),15,a.muted,false);
-    a.btn(b,currency+" · "+zone+"  ›",false,this::options);
-    a.pair(b,u("支出","Expenses"),cash(r,"expense"));
-    a.pair(b,u("收入","Income"),cash(r,"income"));
-    a.rule(b,a.line,0);
-    a.pair(b,u("确定新增","New"),""+(n-overlaps));
-    a.pair(b,u("已导入","Already imported"),s(r,"skipped"));
-    if(r.optInt("missing")>0)a.pair(b,u("原图缺失","Missing photos"),s(r,"missing"));
-    if(r.optInt("repeats")>0)a.pair(b,u("同内容记录 · 保留","Repeated rows kept"),s(r,"repeats"));
+    LinearLayout where=a.card(b,a.paper);
+    a.pad(where,a.skin==2?0:16,2);
+    a.item(where,0,u("币种和时区","Currency and zone"),currency+" · "+zone,this::options);
+    LinearLayout sum=a.card(b,a.paper);
+    a.pair(sum,u("支出","Expenses"),grouped(r,"expense"));
+    a.pair(sum,u("收入","Income"),grouped(r,"income"));
+    a.rule(sum,a.line,0);
+    a.pair(sum,u("确定新增","New"),""+(n-overlaps));
+    if(r.optInt("skipped")>0)a.pair(sum,u("已导入","Already imported"),s(r,"skipped"));
+    if(r.optInt("missing")>0)a.pair(sum,u("原图缺失","Missing photos"),s(r,"missing"));
+    if(r.optInt("repeats")>0)a.pair(sum,u("同内容记录 · 保留","Repeated rows kept"),s(r,"repeats"));
     if("XLS".equals(s(r,"format")))a.text(b,u("仅含日期。另有完整 ZIP 时建议先导入 ZIP。","Dates only. Import the full ZIP first if available."),14,a.muted,false);
     if(r.optInt("changed")>0){
       a.pair(b,u("原记录有变动 · 请核对","Source changes · review first"),s(r,"changed"));return;

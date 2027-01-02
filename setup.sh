@@ -5,7 +5,7 @@ mkdir -p .tools
 cd .tools
 fetch(){
  local url=$1 file=${1##*/}
- if [ ! -f "$file" ]; then curl -fsSL --retry 2 "$url" -o "$file.part" && mv "$file.part" "$file"; fi
+ if [ ! -f "$file" ]; then curl -fsSL --retry 6 "$url" -o "$file.part" && mv "$file.part" "$file"; fi
  grep "  $file$" ../dependencies.sha256 | sha256sum -c -
 }
 if [ "${1:-web}" = android ]; then

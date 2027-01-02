@@ -763,3 +763,22 @@ body .grid button{border-radius:8px}
  :lang(en) header b{font-size:17px;letter-spacing:0}
  :lang(en) header b svg{display:none}
 }
+
+/* A seven-day row needs at least 336px of touch space plus its gaps. */
+.calendar{container-type:inline-size}
+.grid em,.grid .full{display:none;font-style:normal}
+.grid .short{font-style:normal}
+.grid button:focus-visible{outline-offset:-2px}
+.grid button[aria-pressed=true]:focus-visible{outline-color:var(--paper)}
+.grid button{scroll-margin-block:12px 100px}
+@container (max-width:347px) or (max-width:21.7rem){
+  .grid{grid-template-columns:repeat(4,minmax(48px,1fr))}
+  .grid>small,.grid>i{display:none}
+  .grid em,.grid .full{display:inline}
+  .grid .short{display:none}
+  .grid button{font-size:1rem}
+  .grid button span{font-size:.8125rem}
+}
+@container (max-width:14rem){
+  .grid{grid-template-columns:repeat(2,minmax(48px,1fr))}
+}

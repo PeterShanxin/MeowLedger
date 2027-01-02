@@ -156,6 +156,41 @@ public class AndroidSmoke {
     }
   }
 
+  void openWallet(String label) throws Exception {
+    tap("账户");
+    View row = get(label + "  ›");
+    while (!row.isClickable()) row = (View) row.getParent();
+    assertTrue(row.performClick());
+    idle();
+  }
+
+  @Test
+  public void walletTransferLegs() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      idle();
+      String sg = app.ledger.call("add", Main.json("kind", "account", "category", "SGD", "amount", "100", "note", "SG")).getString("id");
+      String my = app.ledger.call("add", Main.json("kind", "account", "category", "MYR", "amount", "100", "note", "MY")).getString("id");
+      app.ledger.call("add", Main.json("kind", "transfer", "category", "换汇", "account", sg, "dest", my, "amount", "12.34", "received", "39.67"));
+      app.ledger.call("add", Main.json("kind", "transfer", "category", "换汇", "account", my, "dest", sg, "amount", "18.29", "received", "5.73"));
+      app.refresh();
+      idle();
+      for (boolean ringgit : new boolean[]{true, false}) {
+        openWallet(ringgit ? "MY · MYR" : "SG · SGD");
+        assertEquals(ringgit ? "MYR" : "SGD", app.currency);
+        assertEquals(2, app.list("rows").size());
+        get("SGD → MYR");
+        get("MYR → SGD");
+        get("换汇");
+        get(ringgit ? "+39.67" : "+5.73");
+        get(ringgit ? "−18.29" : "−12.34");
+        assertEquals("0", app.data.getString("income"));
+        assertEquals("0", app.data.getString("spent"));
+      }
+      System.out.println("PASS Android both wallet entry points, currency, category and signed amounts");
+    }
+  }
+
   @Test
   public void calendarAndDraft() throws Exception {
     assertEquals(9007199254740993L, Main.minor(Main.json("v","9007199254740993"),"v"));

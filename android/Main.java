@@ -695,6 +695,7 @@ public class Main extends Activity {
   }
 
   void refresh() {
+    if (!accountFilter.isEmpty()) currency = s(acc(accountFilter), "category");
     if(!YearMonth.from(anchor).equals(month)) anchor=month.equals(YearMonth.now())?LocalDate.now():month.atDay(1);
     if(!selectedDay.startsWith(month.toString())) selectedDay="";
     int n = ++serial;
@@ -898,27 +899,40 @@ public class Main extends Activity {
     LinearLayout h = box(b,true);
     expand(text(h,u("每日结余", "Daily net"),16,ink,true));
     btn(h,u("全部日期", "All dates"),false,()->selectDay(""));
-    LinearLayout week = box(b,true);
-    for (String day : u("一 二 三 四 五 六 日","M T W T F S S").split(" ")) {
-      TextView v = text(week,String.valueOf(day),13,muted,false);
-      expand(v);
-      v.setGravity(Gravity.CENTER);
+    // Keep a 48dp target even when seven columns cannot fit. Compact dates carry
+    // their own weekday, so wrapping a week does not imply a different day.
+    android.content.res.Configuration config = getResources().getConfiguration();
+    boolean compact = config.fontScale > 1.15f || config.screenWidthDp < 340;
+    int columns = large() ? 2 : config.fontScale > 1.15f ? 3 : compact ? 4 : 7;
+    String[] names = u("一 二 三 四 五 六 日", "Mon Tue Wed Thu Fri Sat Sun").split(" ");
+    if (!compact) {
+      LinearLayout header = box(b, true);
+      for (String day : names) {
+        TextView v = text(header, day.substring(0, 1), 13, muted, false);
+        expand(v);
+        v.setGravity(Gravity.CENTER);
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      }
     }
-    int lead = month.atDay(1).getDayOfWeek().getValue()-1;
-    for (int i=0; i<((lead+month.lengthOfMonth()+6)/7)*7; i++) {
-      if (i%7==0) week = box(b,true);
-      int n=i-lead+1;
-      LinearLayout cell = box(week,false);
+    int lead = compact ? 0 : month.atDay(1).getDayOfWeek().getValue() - 1;
+    LinearLayout week = null;
+    int slots = (lead + month.lengthOfMonth() + columns - 1) / columns * columns;
+    for (int i = 0; i < slots; i++) {
+      if (i % columns == 0) week = box(b, true);
+      int n = i - lead + 1;
+      LinearLayout cell = box(week, false);
       expand(cell);
-      if(n<1 || n>month.lengthOfMonth()) continue;
-      String date = month.atDay(n).toString();
+      if (n < 1 || n > month.lengthOfMonth()) continue;
+      LocalDate day = month.atDay(n);
+      String date = day.toString();
+      String weekday = names[day.getDayOfWeek().getValue() - 1];
       long value = net(date);
       boolean selected = date.equals(selectedDay);
       boolean filled = data.optJSONObject("earnings").has(date) || data.optJSONObject("days").has(date);
       String amount = filled ? signed(value) : "";
-      TextView number = text(cell,""+n,15,selected?paper:ink,selected || date.equals(LocalDate.now().toString()));
+      TextView number = text(cell,n + (compact ? u(" 周", " ") + weekday : ""),15,selected?paper:ink,selected || date.equals(LocalDate.now().toString()));
       String display=amount.endsWith(".00")?amount.substring(0,amount.length()-3):amount;
-      if(display.length()>7) display=value<0?"−…":"+…";
+      if (display.length() > (compact ? 9 : 7)) display = value < 0 ? "−…" : "+…";
       TextView money = text(cell,display,12,selected?paper:value>0?accent:muted,false);
       number.setGravity(Gravity.CENTER);
       money.setGravity(Gravity.CENTER);
@@ -928,10 +942,22 @@ public class Main extends Activity {
       moneyLine(money);
       cell.setMinimumHeight(dp(52));
       cell.setGravity(Gravity.CENTER);
-      if(selected) round(cell,accent,10);
+      round(cell, selected ? accent : Color.TRANSPARENT, 10);
+      cell.setOnFocusChangeListener((v, focused) ->
+          ((GradientDrawable) v.getBackground()).setStroke(focused ? dp(2) : 0, selected ? paper : accent));
+      number.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      money.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      cell.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+        @Override public void onInitializeAccessibilityNodeInfo(
+            View host, android.view.accessibility.AccessibilityNodeInfo info) {
+          super.onInitializeAccessibilityNodeInfo(host, info);
+          info.setClassName(Button.class.getName());
+        }
+      });
       cell.setSelected(selected);
       cell.setFocusable(true);
-      cell.setContentDescription(date+"  "+amount);
+      cell.setContentDescription(date + u(" 周", " ") + weekday
+          + (filled ? u(" 结余 ", " Net ") + currency + " " + amount : ""));
       cell.setOnClickListener(v->selectDay(selected?"":date));
     }
   }
@@ -1010,7 +1036,10 @@ public class Main extends Activity {
         rule(main,line,0);
       }
       String k = s(r, "kind");
+      boolean walletTransfer = k.equals("transfer") && !accountFilter.isEmpty();
+      boolean incoming = walletTransfer && accountFilter.equals(s(r, "dest"));
       boolean plus = k.equals("income") || k.equals("refund");
+      String sign = plus || incoming ? "+" : k.equals("transfer") && !walletTransfer ? "↔ " : "−";
       LinearLayout b = box(main, false), l = box(b, true), left = box(l, false);
       expand(left);
       pad(b,0,6);
@@ -1052,7 +1081,7 @@ public class Main extends Activity {
       TextView price =
           text(
               large() ? b : l,
-              (plus ? "+" : k.equals("transfer") ? "↔ " : "−") + cash(r, "amount"),
+              sign + cash(r, incoming ? "received" : "amount"),
               17,
               plus ? accent : ink,
               skin != 1);
@@ -1389,16 +1418,21 @@ public class Main extends Activity {
         });
   }
 
+  String sourceAmount(JSONObject r) {
+    String code = s(r, "kind").equals("transfer") ? s(acc(s(r, "account")), "category") + " " : "";
+    return code + cash(r, "amount");
+  }
+
   void cancel(JSONObject r) {
     confirm(
         s(r, "kind").equals("rule") ? u("停止周期账单", "Stop bill") : u("撤销此笔", "Reverse entry"),
-        s(r, "day") + " · " + s(r, "category") + " · " + cash(r, "amount") + "\n" + s(r, "note"),
+        s(r, "day") + " · " + s(r, "category") + " · " + sourceAmount(r) + "\n" + s(r, "note"),
         () ->
             save(json("kind", "void", "amount", "0", "link", s(r, "id"), "confirm", true), false));
   }
 
   void detail(JSONObject r) {
-    LinearLayout b = sheet(label(s(r, "kind")) + "　" + cash(r, "amount"));
+    LinearLayout b = sheet(label(s(r, "kind")) + "　" + sourceAmount(r));
     text(
         b,
         s(r, "day") + " · " + name(acc(s(r, "account"))) + " · " + s(r, "category"),

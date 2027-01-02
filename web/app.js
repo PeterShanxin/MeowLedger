@@ -192,6 +192,8 @@ const card = (s) => `<div class="card">${s}</div>`,
 const acct = (id) => data.accounts.find((a) => a.id === id),
   names = () => data.accounts.map((a) => [a.id, a.note + " · " + a.category]);
 
+const sourceAmount = r => (r.kind === "transfer" ? acct(r.account).category + " " : "") + fmt(r.amount);
+
 function row(r) {
   const i =
     r.kind === "transfer"
@@ -203,9 +205,12 @@ function row(r) {
           : 7;
   const time = new Date(r.stamp);
   const clock = isNaN(time) ? "" : time.toTimeString().slice(0,5);
+  const walletTransfer = r.kind === "transfer" && state.account;
+  const incoming = walletTransfer && r.dest === state.account;
   const plus = ["income", "refund"].includes(r.kind);
+  const sign = plus || incoming ? "+" : r.kind === "transfer" && !walletTransfer ? "↔ " : "−";
   return button(
-    `<span class="ico t${i % 5}" aria-hidden="true">${icon(i)}</span><span class="grow"><strong>${esc(r.note || r.category)}</strong><small>${esc(r.kind === "transfer" ? acct(r.account).category + " → " + acct(r.dest).category : (r.kind === "refund" ? u("退款 · ", "Refund · ") : "") + (r.note ? r.category : ""))}${+r.pic ? u(" · 图", " · Image") : ""}</small></span><time title="${u("入账时间", "Posted")}">${clock}</time><b class="${plus ? "pos" : ""}">${plus ? "+" : r.kind === "transfer" ? "↔ " : "−"}${fmt(r.amount)}</b>`,
+    `<span class="ico t${i % 5}" aria-hidden="true">${icon(i)}</span><span class="grow"><strong>${esc(r.note || r.category)}</strong><small>${esc(r.kind === "transfer" ? acct(r.account).category + " → " + acct(r.dest).category : (r.kind === "refund" ? u("退款 · ", "Refund · ") : "") + (r.note ? r.category : ""))}${+r.pic ? u(" · 图", " · Image") : ""}</small></span><time title="${u("入账时间", "Posted")}">${clock}</time><b class="${plus ? "pos" : ""}">${sign}${fmt(incoming ? r.received : r.amount)}</b>`,
     "detail:" + r.id,
     "row",
   );
@@ -242,19 +247,51 @@ const signed = v => (v>0n?"+":"")+fmt(v);
 function calendar() {
   let cells='<i style="grid-column:span '+((utc(data.start).getUTCDay()+6)%7)+'"></i>';
   if(utc(data.start).getUTCDay()===1) cells="";
+  const weekdays=u("日 一 二 三 四 五 六", "Sun Mon Tue Wed Thu Fri Sat").split(" ");
+  const entry=state.day || (today().startsWith(state.month) ? today() : data.start);
   for(let day=data.start;day<=data.end;day=shift(day,1)){
     const value=daily(day), amount=signed(value), active=day in data.days || day in data.earnings;
     const compact=amount.replaceAll(",","").replace(/\.00$/,"");
-    const description=day+(active?u("　结余 ", " Net ")+amount:"");
-    cells+='<button type="button" aria-label="'+description+'" title="'+description+
+    const weekday=u(" 周"," ")+weekdays[utc(day).getUTCDay()];
+    const short=value<0n?"−…":"+…";
+    const display=compact.length<=7 ? compact : compact.length>9 ? short :
+      '<i class="short">'+short+'</i><i class="full">'+compact+'</i>';
+    const description=day+weekday+(active?u("　结余 ", " Net ")+state.currency+" "+amount:"");
+    cells+='<button type="button" tabindex="'+(day===entry?0:-1)+'" aria-label="'+description+'" title="'+description+
       '" aria-pressed="'+(state.day===day)+'" data-a="day:'+day+'" class="'+(today()===day?'today':'')+'">'+
-      Number(day.slice(-2))+'<span class="money '+(value>0n?'pos':'')+'">'+
-      (active?(compact.length>7?(value<0n?"−…":"+…"):compact):"")+'</span></button>';
+      '<div>'+Number(day.slice(-2))+'<em>'+weekday+'</em></div><span class="money '+(value>0n?'pos':'')+'">'+
+      (active?display:"")+'</span></button>';
   }
-  return '<div class="calendar '+(calendarOpen?'open':'')+'">'+
+  return '<div id="dates" class="calendar '+(calendarOpen?'open':'')+'">'+
     line("<b>"+u("每日结余", "Daily net")+"</b>",button(u("全部日期", "All dates"),"day:","link"))+
-    '<div class="grid">'+Array.from(u("一二三四五六日","MTWTFSS"),x=>'<small>'+x+'</small>').join("")+cells+'</div></div>';
+    '<div class="grid" role="group" aria-label="'+state.month+' '+state.currency+'">'+Array.from(u("一二三四五六日","MTWTFSS"),x=>'<small aria-hidden="true">'+x+'</small>').join("")+cells+'</div></div>';
 }
+function bindDates() {
+  const grid = $(".calendar .grid");
+  if (!grid) return;
+  $(".calToggle").setAttribute("aria-controls", "dates");
+  $(".ledger h2 button")?.setAttribute("aria-label",u("全部日期", "All dates"));
+  const buttons = Array.from(grid.querySelectorAll("button"));
+  grid.onkeydown = e => {
+    const i = buttons.indexOf(e.target);
+    if (i < 0 || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "Escape" && calendarOpen && $(".calToggle").offsetWidth) {
+      e.preventDefault();
+      $(".calToggle").click();
+      return;
+    }
+    const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+    const next = {ArrowLeft:i-1, ArrowRight:i+1, ArrowUp:i-columns, ArrowDown:i+columns,
+      Home:0, End:buttons.length-1}[e.key];
+    if (typeof next !== "number") return;
+    e.preventDefault();
+    if (!buttons[next]) return;
+    grid.querySelector('[tabindex="0"]').tabIndex = -1;
+    buttons[next].tabIndex = 0;
+    buttons[next].focus();
+  };
+}
+
 function bills() {
   const filtered=state.q || state.kind || state.account;
   let out="", date="";
@@ -500,6 +537,7 @@ async function refresh() {
           ? assets()
           : more());
   bindTrend();
+  bindDates();
   $(".calToggle")?.setAttribute("aria-expanded",String(calendarOpen));
   $('[data-a="prev"]')?.setAttribute("aria-label",u("上一期", "Previous period"));
   $('[data-a="next"]')?.setAttribute("aria-label",u("下一期", "Next period"));
@@ -517,6 +555,7 @@ function change(p) {
     if(!anchor.startsWith(p.month))anchor=p.month===today().slice(0,7)?today():p.month+"-01";
   }
   Object.assign(state, { offset: 0 }, p);
+  if (state.account) state.currency = acct(state.account).category;
   localStorage.coin = state.currency;
   window.scrollTo(0, 0);
   return refresh().catch(fail);
@@ -705,12 +744,19 @@ async function act(raw) {
     calendarOpen=!calendarOpen;
     $(".calendar").classList.toggle("open",calendarOpen);
     $(".calToggle").setAttribute("aria-expanded",String(calendarOpen));
-    if(calendarOpen) $(".calendar").scrollIntoView({block:"nearest"});
+    if (calendarOpen) {
+      $(".calendar").scrollIntoView({block:"nearest"});
+      $('.grid button[tabindex="0"]').focus();
+    } else $(".calToggle").focus();
     return;
   }
   if(a==="day"){
     calendarOpen=false;
-    return change({day:v===state.day?"":v});
+    await change({day:v===state.day?"":v});
+    const toggle = $(".calToggle");
+    if (toggle?.offsetWidth) toggle.focus();
+    else $('.grid button[tabindex="0"]')?.focus();
+    return;
   }
   if(a==="range"){ range=v; return change({}); }
   if(a==="series"){
@@ -815,7 +861,7 @@ async function act(raw) {
   if (a === "detail") {
     const r = await api("detail", { id: v });
     modal(
-      kinds[r.kind] + " · <span class=money>" + fmt(r.amount)+"</span>",
+      kinds[r.kind] + " · <span class=money>" + sourceAmount(r)+"</span>",
       `<p>${r.day} · ${esc(r.category)} · ${esc(acct(r.account).note)}</p><p>${esc(r.note)}</p>` +
         (r.dest
           ? `<p class="money">${u("到账", "Received")} ${esc(acct(r.dest).note)}　${acct(r.dest).category} ${fmt(r.received)}</p>`
@@ -841,7 +887,7 @@ async function act(raw) {
           " " +
           r.category +
           " " +
-          fmt(r.amount) +
+          sourceAmount(r) +
           "？",
       )
     )

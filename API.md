@@ -58,3 +58,5 @@ HTTP POST /api/操作名，UTF-8 JSON。进程启动时的临时凭据通过链�
 ### Calendar and analysis
 
 The local management view accepts an optional ISO `day` in the requested month. It limits only the paged rows. The optional `period` is `month` by default. For `week`, pass an ISO `anchor` in the requested month to select its Monday through Sunday. For `year`, buckets use YYYY-MM. Only income, net spending and their breakdowns use this analysis range. Rows, rules and budget remain monthly. The response includes inclusive `start` and `end`, income by bucket in `earnings` and by category in `sources`. All amounts remain decimal strings of minor units.
+
+When filtering by account, use its currency. Rows include both legs involving that wallet, once per transfer. For an incoming transfer display `received` in the destination currency. For an outgoing transfer use `amount` in the source currency. Without an account filter, rows remain grouped by source currency. Transfers are excluded from income, spending and budget usage.

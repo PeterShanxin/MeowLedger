@@ -338,10 +338,9 @@ public final class Ledger {
       totals.put(c, "" + Math.addExact(Long.parseLong(totals.optString(c, "0")), balance));
     }
     out.put("accounts", accounts).put("totals", totals);
-    String month =
-        live
-            + " AND day BETWEEN ? AND ? AND account IN (SELECT id FROM records WHERE kind='account'"
-            + " AND category=?)";
+    String dated = live + " AND day BETWEEN ? AND ?";
+    String inCurrency = " IN (SELECT id FROM records WHERE kind='account' AND category=?)";
+    String month = dated + " AND account" + inCurrency;
     String period = p.optString("period", "month");
     LocalDate start = m.atDay(1), end = m.atEndOfMonth();
     if ("week".equals(period)) {
@@ -394,8 +393,16 @@ public final class Ledger {
     int offset = p.optInt("offset", 0);
     check(offset >= 0, "分页无效");
     // Keep user values bound. The common unfiltered page needs no text folding.
-    List<String> args = new ArrayList<>(Arrays.asList(first, last, cur));
-    String search = "";
+    List<String> args = new ArrayList<>(Arrays.asList(first, last));
+    String search;
+    if (acc.isEmpty()) {
+      search = month;
+    } else {
+      // Check the wallet currency, not the sender's. Keep amounts in their original legs.
+      search = dated + " AND (account=? OR (kind='transfer' AND dest=?)) AND ?" + inCurrency;
+      Collections.addAll(args, acc, acc, acc);
+    }
+    args.add(cur);
     String day = p.optString("day", "");
     if (!day.isEmpty()) {
       check(YearMonth.from(LocalDate.parse(day)).equals(m), "日期不在所选月份");
@@ -411,14 +418,9 @@ public final class Ledger {
       search += " AND kind=?";
       args.add(filter);
     }
-    if (!acc.isEmpty()) {
-      search += " AND (account=? OR dest=?)";
-      args.add(acc);
-      args.add(acc);
-    }
     args.add("" + offset);
     JSONArray rows = list(
-        "SELECT " + lite + month + search + " ORDER BY day DESC,rowid DESC LIMIT 50 OFFSET ?",
+        "SELECT " + lite + search + " ORDER BY day DESC,rowid DESC LIMIT 50 OFFSET ?",
         args.toArray(new String[0]));
     out.put("rows", rows);
     JSONArray rules = new JSONArray();

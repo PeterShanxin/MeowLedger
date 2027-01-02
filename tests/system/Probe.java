@@ -393,6 +393,12 @@ public class Probe extends Instrumentation {
     check(app.starting() && !app.nav.shown(), "a new install opens the welcome page");
     shot("welcome");
     named("welcome");
+    tap("下一步");
+    shot("welcome-entry");
+    named("welcome-entry");
+    tap("下一步");
+    shot("welcome-stats");
+    named("welcome-stats");
     tap("开始记账");
     shot("first-wallet");
     tap("现金");

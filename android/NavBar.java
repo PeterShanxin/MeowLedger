@@ -114,10 +114,33 @@ final class NavBar {
       a.entry("expense", a.page == Main.HOME && !a.selectedDay.isEmpty()
           ? Main.json("day", a.selectedDay) : Main.json());
     });
+    add.setOnLongClickListener(v -> {
+      shortcuts();
+      return true;
+    });
     if (a.skin == 0 && !a.dark) add.setElevation(a.dp(3));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(a.dp(62), a.dp(62));
     lp.leftMargin = a.dp(10);
     bar.addView(add, lp);
+  }
+
+  private void shortcuts() {
+    LinearLayout b = a.panel(a.u("快捷操作", "Shortcuts"));
+    android.app.Dialog shown = a.picker;
+    if (a.list("accounts").size() > 1) a.item(b, Look.SWAP, a.u("转账", "Transfer"), "", () -> {
+      shown.dismiss();
+      if (!a.accountFilter.isEmpty()) a.entry("transfer", Main.json("account", a.accountFilter));
+      else {
+        java.util.List<org.json.JSONObject> wallets = a.list("accounts");
+        a.choose(a.u("转出账户", "From wallet"), a.names(), -1,
+            i -> a.entry("transfer", Main.json("account", Main.s(wallets.get(i), "id"))));
+      }
+    });
+    a.item(b, Look.REPEAT, a.u("每月账单", "Monthly bills"), "", () -> {
+      shown.dismiss();
+      a.accountFilter = "";
+      a.go(Main.SETTINGS, "bills", 1);
+    });
   }
 
   private void select(boolean animate) {

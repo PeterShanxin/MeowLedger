@@ -411,7 +411,7 @@ public class Main extends Activity {
     else if (page == SETTINGS) go(pane.isEmpty() || pane.equals("bills") ? HOME : SETTINGS, "", -1);
     else if (starting()) {
       if (pane.isEmpty()) super.onBackPressed();
-      else go(HOME, "", -1);
+      else go(HOME, pane.equals("guide3") ? "guide2" : "", -1);
     } else if (page == HOME && calendarOpen) { calendarOpen = false; draw(); }
     else if (page == HOME && filtered()) clearFilters();
     else if (page != HOME) go(HOME, "", 2);

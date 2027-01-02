@@ -109,7 +109,7 @@ public class AndroidSmoke {
   /** From the welcome page to an empty book with one wallet. */
   void begin(String name) throws Exception {
     idle();
-    tap("开始记账");
+    tap("跳过引导");
     fill("账户名称", name);
     tap("开始记账");
   }
@@ -151,6 +151,13 @@ public class AndroidSmoke {
       idle();
       assertFalse(app.nav.shown());
       get("导入旧账本");
+      tap("下一步");
+      get("记一笔");
+      tap("下一步");
+      get("收支统计");
+      tap("上一步");
+      get("记一笔");
+      tap("下一步");
       tap("开始记账");
       get("先建一个账户");
       back();
@@ -169,6 +176,33 @@ public class AndroidSmoke {
       keys("6.8");
       tap("保存");
       assertEquals("680", app.data.getString("spent"));
+    }
+  }
+
+  @Test
+  public void addShortcutsDoNotChangeEverydayEntry() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      begin("QA");
+      assertTrue(app.nav.add.performLongClick());
+      idle();
+      get("每月账单");
+      assertFalse(shown("转账"));
+      app.picker.dismiss();
+      wallet("travel", "Travel", "MYR", "20");
+      app.refresh();
+      idle();
+      assertTrue(app.nav.add.performLongClick());
+      idle();
+      tap("转账");
+      String name = app.name(app.list("accounts").get(0));
+      option(name);
+      get("转账");
+      app.dialog.dismiss();
+      tap("记一笔");
+      get("支出");
+      get("收入");
+      assertFalse(shown("转账"));
     }
   }
 

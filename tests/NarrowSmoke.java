@@ -182,11 +182,37 @@ public class NarrowSmoke extends AndroidSmoke {
   }
 
   @Test
+  public void welcomeAcrossThemes() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      idle();
+      for (int skin = 0; skin < 3; skin++) {
+        for (boolean dark : new boolean[]{false, true}) {
+          style(skin, dark);
+          app.go(Main.HOME, "", 0);
+          idle();
+          String key = "guide-" + skin + "-" + dark;
+          frame(key + "-hello");
+          tap("下一步");
+          frame(key + "-entry");
+          tap("下一步");
+          frame(key + "-stats");
+        }
+      }
+      assertTrue(String.join("\n", faults), faults.isEmpty());
+    }
+  }
+
+  @Test
   public void everyScreen() throws Exception {
     try (var controller = Robolectric.buildActivity(Main.class).setup()) {
       app = controller.get();
       idle();
       frame("welcome");
+      tap("下一步");
+      frame("welcome-entry");
+      tap("下一步");
+      frame("welcome-stats");
       tap("开始记账");
       frame("first-wallet");
       back();

@@ -441,6 +441,7 @@ public class Main extends Activity {
 
   @Override
   protected void onDestroy() {
+    if (picker != null) picker.dismiss();
     if (dialog != null) dialog.dismiss();
     if(sync!=null) sync.auto.close();
     syncWorker.shutdownNow();

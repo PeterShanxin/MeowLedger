@@ -89,16 +89,6 @@ jobs:
           ANDROID_SERIAL: emulator-5554
           RECORD: ${{ matrix.api == 35 && matrix.buttons == 'gesture' && '1' || '' }}
         run: bash tests/system/device.sh build/previous/build/apk/aligned.apk
-      - name: Print small copies of the pictures
-        if: always()
-        run: |
-          python3 -m pip install -q pillow
-          python3 tests/system/sheets.py build/device/shots
-          if [ -f build/device/tour.mp4 ]; then
-            (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg) > build/ffmpeg.log
-            ffmpeg -v error -y -i build/device/tour.mp4 -vf scale=480:-2,fps=30 -c:v libx264 -crf 27 -pix_fmt yuv420p -an build/device/small.mp4
-            base64 -w 4000 build/device/small.mp4 | sed 's/^/TOUR /'
-          fi
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always()
         with:

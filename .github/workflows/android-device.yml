@@ -98,5 +98,6 @@ jobs:
             build/device/shots
             build/device/*.out
             build/device/tour.mp4
+            build/device/guide.mp4
             build/emulator.log
           retention-days: 7

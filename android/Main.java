@@ -37,7 +37,7 @@ public class Main extends Activity {
   SharedPreferences prefs;
   FrameLayout root, stage;
   private View foot;
-  LinearLayout main, head;
+  LinearLayout main, head, welcomeActions;
   ScrollView scroll;
   final NavBar nav = new NavBar(this);
   Dialog dialog, picker;
@@ -411,7 +411,7 @@ public class Main extends Activity {
     else if (page == SETTINGS) go(pane.isEmpty() || pane.equals("bills") ? HOME : SETTINGS, "", -1);
     else if (starting()) {
       if (pane.isEmpty()) super.onBackPressed();
-      else go(HOME, "", -1);
+      else go(HOME, pane.equals("first") ? "guideDone" : pane.equals("guideDone") ? "guide3" : pane.equals("guide3") ? "guide2" : "", -1);
     } else if (page == HOME && calendarOpen) { calendarOpen = false; draw(); }
     else if (page == HOME && filtered()) clearFilters();
     else if (page != HOME) go(HOME, "", 2);
@@ -536,7 +536,9 @@ public class Main extends Activity {
     head.setPadding(side + insetLeft, insetTop + dp(4), side - dp(8) + insetRight, 0);
     boolean bar = nav.shown();
     main.setPadding(side + insetLeft, dp(4), side + insetRight,
-        insetBottom + (bar ? dp(104) : keyboard + dp(28)));
+        welcomeActions != null ? dp(12) : insetBottom + (bar ? dp(104) : keyboard + dp(28)));
+    if (welcomeActions != null) welcomeActions.setPadding(side + insetLeft, dp(6),
+        side + insetRight, insetBottom + keyboard + dp(12));
     nav.fit(insetLeft, insetRight, insetBottom);
     // Three system buttons are hard to read over moving text. A gesture line is not.
     foot.getLayoutParams().height = insetBottom < dp(32) ? 0 : insetBottom;
@@ -1099,6 +1101,7 @@ public class Main extends Activity {
     scroll.addView(main);
     sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     nav.show(!first && page != SETTINGS);
+    welcomeActions = first ? box(sheet, false) : null;
     if (first) Welcome.draw(this);
     else if (page == SETTINGS) Settings.draw(this);
     else if (page == WALLETS) Wallets.draw(this);
@@ -1120,7 +1123,7 @@ public class Main extends Activity {
     fit();
     stage.removeAllViews();
     stage.addView(sheet, -1, -1);
-    if (motion != 0) Look.enter(motion == 2 ? scroll : sheet, motion == 2 ? 0 : dp(28) * motion, motion == 2 ? dp(10) : 0);
+    if (motion != 0) Look.enter(first || motion == 2 ? scroll : sheet, motion == 2 ? 0 : dp(28) * motion, motion == 2 ? dp(10) : 0);
     motion = 0;
   }
 

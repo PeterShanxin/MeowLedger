@@ -393,7 +393,17 @@ public class Probe extends Instrumentation {
     check(app.starting() && !app.nav.shown(), "a new install opens the welcome page");
     shot("welcome");
     named("welcome");
-    tap("开始记账");
+    tap("下一步");
+    shot("welcome-entry");
+    named("welcome-entry");
+    SystemClock.sleep(3300); // Let the genuine tap/hold demonstration finish in the recorded tour.
+    tap("下一步");
+    shot("welcome-stats");
+    named("welcome-stats");
+    SystemClock.sleep(900);
+    tap("下一步");
+    shot("welcome-done");
+    tap("新建账本");
     shot("first-wallet");
     tap("现金");
     // The system keyboard must leave the field and the button reachable.

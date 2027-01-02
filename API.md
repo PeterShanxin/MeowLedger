@@ -63,4 +63,4 @@ When filtering by account, use its currency. Rows include both legs involving th
 
 ## 本机导入预览
 
-本机管理界面的 preview 和 import 也接受 file 字段，内容为文件字节的标准 Base64。可选 currency、zone、dateFormat、mapping、en。未知表头返回 headers 和 count。已识别的外部数据返回 migration、format、count、added、skipped、overlaps、changed、repeats、missing、unsupported、first、last、income、expense、preview 等。金额为分的字符串，预览 added 包含待决定的 overlaps。import 必须重传相同数据与参数、preview 值和 confirm=true。若有重叠，choice 必须为 match 或 keep。跳过不支持的部分须 partial=true。changed 大于零时禁止提交。旧版 data 和 paw/1 保持不变。MCP 权限不变。[格式与核对](docs/IMPORT.md)
+本机管理界面的 preview 和 import 也接受 file 字段，内容为文件字节的标准 Base64。可选 currency、zone、dateFormat、mapping、en。未知表头返回 headers 和 count。已识别的外部数据返回 migration、format、count、added、skipped、overlaps、changed、repeats、missing、unsupported、first、last、income、expense、preview 等。金额为分的字符串，预览 added 包含待决定的 overlaps。import 必须重传相同数据与参数、preview 值和 confirm=true。若有重叠，choice 必须为 match 或 keep。预览会检查容量和余额。若仅有一种选择可行，unavailable 标出不可用的选项，reason 给出原因。跳过不支持的部分须 partial=true。changed 大于零时禁止提交。旧版 data 和 paw/1 保持不变。MCP 权限不变。[格式与核对](docs/IMPORT.md)

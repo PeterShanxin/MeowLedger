@@ -314,9 +314,21 @@ public final class Ledger {
     };
   }
 
+  static final class ImportLimit extends IllegalArgumentException {
+    final boolean capacity;
+    ImportLimit(boolean capacity) {
+      super(capacity ? "备份容量不足" : "账户余额超出范围");
+      this.capacity = capacity;
+    }
+  }
+
   // Only for new, independent income/expense rows in the current import transaction.
   // The primary key rejects any collision. Every inserted row fires queue_record.
   final class ImportBatch {
+    private final boolean write;
+
+    ImportBatch(boolean write) { this.write = write; }
+
     private final Map<String,String> currencies = new HashMap<>();
     private final Map<String,Long> values = new LinkedHashMap<>();
     private final Inserts records = new Inserts("records(" + F + ")", fields.length);
@@ -326,22 +338,35 @@ public final class Ledger {
 
     void wallet(String[] row) throws Exception {
       // Preserve original journal order and the queue trigger's order across books.
-      records.flush();
-      insert(row, false);
+      if (write) {
+        records.flush();
+        insert(row, false);
+      } else {
+        // Make a prospective wallet visible only to this simulation.
+        validate(row);
+        currencies.put(row[0], row[5]);
+        values.put(row[0], minor(row[6]));
+        size = Math.addExact(size, backupSize(row));
+      }
     }
 
-    void entry(String[] row, String code, LocalDate day, Instant posted) throws Exception {
+    void entry(Migration.Entry entry, String code) throws Exception {
+      String[] row = entry.row;
       check(("expense".equals(row[1]) || "income".equals(row[1])) && row[9].isEmpty()
           && row[10].isEmpty() && "template".equals(row[12]), "导入类型无效");
-      validate(row, currencies, day, posted);
+      validate(row, currencies, entry.day, entry.posted);
       String id = row[3];
       check(code.equals(currencies.get(id)), "币种不匹配");
       Long value = values.get(id);
       if (value == null) value = num("SELECT value FROM balances WHERE id=?", id);
       long delta = minor(row[6]);
-      values.put(id, Math.addExact(value, "expense".equals(row[1]) ? -delta : delta));
-      size = Math.addExact(size, backupSize(row));
-      records.add(row);
+      try {
+        values.put(id, Math.addExact(value, "expense".equals(row[1]) ? -delta : delta));
+      } catch (ArithmeticException overflow) {
+        throw new ImportLimit(false);
+      }
+      size = Math.addExact(size, entry.backupSize());
+      if (write) records.add(row);
     }
 
     void link(String... fields) throws Exception { links.add(fields); }
@@ -350,9 +375,11 @@ public final class Ledger {
       records.flush();
       links.flush();
       if (size == 0) return;
-      // New wallets use the regular insert path and have already reserved their own capacity.
-      long total = Math.addExact(num("SELECT used FROM capacity"), size);
-      check(total <= LIMIT - 512 * 1024, "已达预览版容量上限，请导出备份。此笔未保存。");
+      // On write the wallet already reserved its bytes. On preview they are part of size.
+      long used = num("SELECT used FROM capacity");
+      if (used > LIMIT - 512 * 1024 - size) throw new ImportLimit(true);
+      if (!write) return;
+      long total = Math.addExact(used, size);
       db.run("UPDATE capacity SET used=?", "" + total);
       for (Map.Entry<String,Long> e : values.entrySet())
         db.run("UPDATE balances SET value=? WHERE id=?", e.getValue().toString(), e.getKey());

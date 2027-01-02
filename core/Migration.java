@@ -27,6 +27,18 @@ final class Migration {
     String[] row;
     LocalDate day;
     Instant posted;
+    private String sizedWallet;
+    private long bytes;
+
+    // Only the wallet can vary across plans for this parsed row. Reuse its
+    // serialized size, never the ledger capacity or a projected balance.
+    long backupSize() throws Exception {
+      if(!row[3].equals(sizedWallet)){
+        bytes=Ledger.backupSize(row);
+        sizedWallet=row[3];
+      }
+      return bytes;
+    }
   }
   String tr(String zh,String english){return en?english:zh;}
   void check(boolean ok,String zh,String english){
@@ -148,7 +160,9 @@ final class Migration {
     e.uuid=uuid;e.book=book;e.name=name;e.cat=cat;
     e.row=new String[]{"",kind,day,"","",label,""+amount,"0",note,"","",stamp,"template"};
     e.fingerprint=fingerprint(currency,e.row);
-    String group=uuid.isEmpty()?hash(family,book,e.fingerprint):book+e.fingerprint;
+    // A Cashew row carries a real instant. Only identical instants share an occurrence counter.
+    String group=family.equals("Cashew")?hash(family,book,e.fingerprint,stamp):
+        uuid.isEmpty()?hash(family,book,e.fingerprint):book+e.fingerprint;
     int occurrence=multiplicity.getOrDefault(group,0);
     multiplicity.put(group,occurrence+1);
     if(occurrence>0)repeats++;
@@ -183,12 +197,22 @@ final class Migration {
       if(!a[0].equals(a[1]))paired.add(a[1]);
     }
     Map<String,Deque<String>> candidates=new HashMap<>();
-    boolean zip=format.equals("ZIP");
+    boolean zip=format.equals("ZIP"), cashew=family.equals("Cashew");
+    Set<String> requested=new HashSet<>();
+    Map<String,Integer> previous=new HashMap<>();
+    if(cashew)for(Entry e:entries)requested.add(e.key);
     String legacyWallet="ma_"+hash("legacy",currency,"");
     for(String[] r:db.query("SELECT "+Ledger.lite+" FROM records WHERE origin='template' AND "+
         "substr(id,1,3) IN ('mz_','mt_','mc_') ORDER BY stamp,id")){
       records.put(r[0],r);
       String[] a=accounts.get(r[3]);
+      // Older draft exports used order-based mc_ IDs. Consume only exact, unused
+      // timestamped rows in the same imported wallet. Never rewrite the journal.
+      if(cashew && r[0].startsWith("mc_") && !requested.contains(r[0]) &&
+          a!=null && currency.equals(a[1])){
+        String key=hash(r[3],fingerprint(currency,r),r[11]);
+        previous.put(key,previous.getOrDefault(key,0)+1);
+      }
       if(a==null || !currency.equals(a[1]) || paired.contains(r[0]) || !family.equals("legacy"))continue;
       if(zip ? r[0].startsWith("mt_") && r[3].equals(legacyWallet) : r[0].startsWith("mz_"))
         candidates.computeIfAbsent(fingerprint(currency,r),k->new ArrayDeque<>()).add(r[0]);
@@ -206,6 +230,11 @@ final class Migration {
         if(same) {skipped++;routes.put(e.book,old[3]);} else changed++;
         continue;
       }
+      if(cashew && !previous.isEmpty()){
+        String key=hash(e.wallet,e.fingerprint,e.row[11]);
+        int remaining=previous.getOrDefault(key,0);
+        if(remaining>0){previous.put(key,remaining-1);skipped++;continue;}
+      }
       Deque<String> pool=candidates.get(e.fingerprint);
       if(pool!=null && !pool.isEmpty() && (zip || e.book.isEmpty())){
         e.match=pool.removeFirst();overlaps++;
@@ -222,12 +251,50 @@ final class Migration {
       check(overlaps==0 || match || keep,"请选择重叠处理方式","Choose how to handle overlaps");
       check(unsupported.isEmpty()||p.optBoolean("partial"),"请确认仅导入收支","Confirm entries only");
     }
+    String unavailable="", reason="";
+    int added=fresh.size();
+    // A full ledger can still accept links. Test both user choices independently.
+    if(!commit && overlaps>0 && !match && !keep){
+      for(boolean matching:new boolean[]{true,false}){
+        try {
+          apply(fresh,books,records,accounts,new HashSet<>(names),new HashMap<>(routes),matching);
+        } catch(Ledger.ImportLimit limit){
+          if(!unavailable.isEmpty())throw new Problem(message(limit));
+          unavailable=matching?"match":"keep";
+          reason=message(limit);
+        }
+      }
+    } else {
+      try {
+        added=apply(fresh,books,records,accounts,names,routes,match);
+      } catch(Ledger.ImportLimit limit){
+        throw new Problem(message(limit));
+      }
+    }
+    JSONObject v=new JSONObject().put("migration",true).put("format",format).put("currency",currency)
+        .put("zone",zone.getId()).put("count",entries.size()).put("added",added).put("skipped",skipped+(match?overlaps:0))
+        .put("overlaps",overlaps).put("changed",changed).put("repeats",repeats).put("missing",missing)
+        .put("unsupported",String.join(", ",unsupported)).put("wallets",books.size())
+        .put("first",entries.get(0).row[2]).put("last",entries.get(entries.size()-1).row[2])
+        .put("income",""+income).put("expense",""+expense).put("preview",token);
+    if(!unavailable.isEmpty())v.put("unavailable",unavailable).put("reason",reason);
+    return v;
+  }
+
+  String message(Ledger.ImportLimit limit){
+    return limit.capacity?tr("备份容量不足","Not enough backup capacity"):
+        tr("账户余额超出范围","Wallet balance out of range");
+  }
+
+  int apply(List<Entry> fresh,Set<String> books,Map<String,String[]> records,
+      Map<String,String[]> accounts,Set<String> names,Map<String,String> routes,boolean match)
+      throws Exception {
     if(match && books.size()==1) {
       Set<String> targets=new HashSet<>();
       for(Entry e:fresh)if(e.match!=null)targets.add(records.get(e.match)[3]);
       if(targets.size()==1)routes.putIfAbsent(entries.get(0).book,targets.iterator().next());
     }
-    Ledger.ImportBatch batch=commit?ledger.new ImportBatch():null;
+    Ledger.ImportBatch batch=ledger.new ImportBatch(commit);
     int added=0;
     Set<String> wallets=new HashSet<>();
     for(Entry e:fresh) {
@@ -239,24 +306,19 @@ final class Migration {
           String name=e.name.isEmpty()?tr("旧账本","Imported"):e.name;
           if(name.trim().isEmpty() || name.length()>30 || names.contains(name))name="Import "+wallet.substring(3,15);
           check(names.add(name),"导入账户名称冲突","Import account name conflict");
-          if(commit)batch.wallet(new String[]{wallet,"account","1970-01-01","","",currency,"0","0",name,"","","1970-01-01T00:00:00Z","template"});
+          batch.wallet(new String[]{wallet,"account","1970-01-01","","",currency,"0","0",name,"","","1970-01-01T00:00:00Z","template"});
         }
         e.row[3]=wallet;
-        if(commit)batch.entry(e.row,currency,e.day,e.posted);
+        batch.entry(e,currency);
         added++;
       }
       if(commit)batch.link(
           e.key,link?e.match:e.key,e.uuid,e.book,e.cat,e.row[11],e.sig,zone.getId());
     }
-    if(commit)batch.finish();
-    JSONObject v=new JSONObject().put("migration",true).put("format",format).put("currency",currency)
-        .put("zone",zone.getId()).put("count",entries.size()).put("added",added).put("skipped",skipped+(match?overlaps:0))
-        .put("overlaps",overlaps).put("changed",changed).put("repeats",repeats).put("missing",missing)
-        .put("unsupported",String.join(", ",unsupported)).put("wallets",books.size())
-        .put("first",entries.get(0).row[2]).put("last",entries.get(entries.size()-1).row[2])
-        .put("income",""+income).put("expense",""+expense).put("preview",token);
-    return v;
+    batch.finish();
+    return added;
   }
+
   static String hashBytes(byte[] bytes) throws Exception {
     return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes));
   }

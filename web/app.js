@@ -586,21 +586,26 @@ function modal(title, html, submit, action = u("保存", "Save"), again = false)
     (submit
       ? `<div class="actions">${again ? "<button class=\"soft\" value=\"again\">"+u("保存并再记", "Save + next")+"</button>" : ""}<button class="primary">${action}</button></div>`
       : "");
-  sheet.onsubmit = async (e) => {
+  // Each modal owns its request state. Reopening uses a different handler even for the same form.
+  let busy = false;
+  const current = () => dlg.open && sheet.onsubmit === onSubmit;
+  async function onSubmit(e) {
     e.preventDefault();
-    if (sheet.busy) return;
-    sheet.busy = true;
+    if (busy) return;
+    busy = true;
     try {
       await submit(
         Object.fromEntries(new FormData(sheet)),
         e.submitter?.value === "again",
+        current,
       );
     } catch (err) {
-      fail(err);
+      if (current()) fail(err);
     } finally {
-      sheet.busy = false;
+      busy = false;
     }
-  };
+  }
+  sheet.onsubmit = onSubmit;
   if (!dlg.open) dlg.showModal();
   dlg.scrollTop=0;
 }
@@ -936,7 +941,7 @@ function importFile(template) {
   modal(template ? u("通用模板 · 无校验码","Unverified template") : u("导入账单","Import entries"),
     '<label>'+ (template?"CSV":"ZIP · XLS · CSV · JSON")+
     '<input type="file" name="file" required accept="'+(template?".csv":".zip,.xls,.csv,.json")+'"></label>'+settings,
-    async ({file,...options}) => {
+    async ({file,...options},again,current) => {
       if(file.size>24*1024*1024)throw Error(u("文件超过 24 MiB","File over 24 MiB"));
       const encoded=await new Promise((ok,no)=>{
         const reader=new FileReader();
@@ -944,16 +949,16 @@ function importFile(template) {
         reader.onerror=()=>no(Error(u("无法读取文件","Cannot read file")));
         reader.readAsDataURL(file);
       });
-      await importPreview({...options,file:encoded,en:english,template});
+      if(current())await importPreview({...options,file:encoded,en:english,template},current);
     },u("检查文件","Check file"));
 }
 function importZones(){
   return [...new Set(["Asia/Singapore","Asia/Shanghai","Asia/Kuala_Lumpur","UTC",
     Intl.DateTimeFormat().resolvedOptions().timeZone,...(Intl.supportedValuesOf?.("timeZone")||[])])];
 }
-async function importPreview(args) {
+async function importPreview(args,current) {
   const r=await api("preview",args);
-  if(!dlg.open)return;
+  if(!current())return;
   if(r.headers) {
     const labels={day:u("日期","Date"),category:u("分类","Category"),amount:u("金额","Amount"),
       kind:u("类型 · 留空时负数为支出","Type · omit for signed amounts"),note:u("备注","Note"),
@@ -961,13 +966,13 @@ async function importPreview(args) {
     const options=r.headers.map((name,i)=>[String(i),(i+1)+" · "+name]);
     modal(u("匹配表格列","Map columns"),Object.entries(labels).map(([k,label])=>
       select(k,label,[["-1",["day","amount","category"].includes(k)?u("请选择","Choose"):"—"],...options],"-1")).join(""),
-      async selected=>importPreview({...args,mapping:Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,Number(v)]))}),
+      async (selected,again,active)=>importPreview({...args,mapping:Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,Number(v)]))},active),
       u("预览","Preview"));
     return;
   }
   if(!r.migration){
     if(confirm(u("将新增 ","Add ")+r.added+u(" 条，跳过 "," , skip ")+r.skipped+u(" 条。确认合并？"," . Merge?"))){
-      await api("import",{...args,confirm:true});dlg.close();await refresh();toast(u("已导入","Imported"));
+      await api("import",{...args,confirm:true});if(current())dlg.close();await refresh();toast(u("已导入","Imported"));
     }
     return;
   }
@@ -983,16 +988,20 @@ async function importPreview(args) {
   if(blocked)body+=field(u("原记录有变动 · 请核对","Source changes · review first"),r.changed);
   else if(overlap)body+=field(u("可能重叠","Possible matches"),r.overlaps)+
     '<label>'+u("按日期、收支、金额、分类和备注核对","Matched date, type, amount, category and note")+
-    '<select name="choice" required>'+opt([["",u("请选择","Choose")],
-      ["match",u("合并重叠 · 新增 ","Match · add ")+(r.added-r.overlaps)],
-      ["keep",u("全部保留 · 新增 ","Keep both · add ")+r.added]],"")+'</select></label>';
+    '<select name="choice" required>'+opt([["",u("请选择","Choose")]],"")+
+    [["match",u("合并重叠 · 新增 ","Match · add ")+(r.added-r.overlaps)],
+      ["keep",u("全部保留 · 新增 ","Keep both · add ")+r.added]].map(([key,label])=>
+      '<option value="'+key+'"'+(r.unavailable===key?' disabled':'')+'>'+
+      esc(label+(r.unavailable===key?' · '+r.reason:''))+'</option>').join("")+'</select></label>';
   if(r.unsupported)body+='<label><input type="checkbox" name="partial" required>'+u("仅导入流水，跳过 ","Entries only. Skip ")+esc(r.unsupported)+'</label>';
   const noAction=blocked || r.added===0;
   if(noAction)body+=button(u("完成","Done"),"close","primary");
-  modal(u("导入预览","Import preview"),body+'</div>',noAction?null:async selected=>{
+  modal(u("导入预览","Import preview"),body+'</div>',noAction?null:async (selected,again,active)=>{
     const done=await api("import",{...args,choice:selected.choice,partial:!!selected.partial,preview:r.preview,confirm:true});
-    dlg.close();page=0;
-    await change({month:r.last.slice(0,7),currency:r.currency,q:"",account:"",kind:"",day:""});
+    if(active()){
+      dlg.close();page=0;
+      await change({month:r.last.slice(0,7),currency:r.currency,q:"",account:"",kind:"",day:""});
+    }else await refresh();
     toast(u("已新增 ","Added ")+done.added+u(" 笔"," entries"));
   },u("确认导入","Import"));
 }

@@ -47,11 +47,12 @@ public final class ImportCost {
       Test.check(l.num("SELECT count(*) FROM sync_queue")==1 && l.num("SELECT used FROM capacity")==original);
       Test.check(l.num("SELECT count(*) FROM balances")==1 && l.num("SELECT value FROM balances")==9790);
       db.run("DROP TRIGGER late_failure");
-      db.run("UPDATE capacity SET used=?", ""+(Ledger.LIMIT-512*1024-4096));
       p.put("preview",l.call("preview",p,zip,session).getString("preview"));
+      db.run("UPDATE capacity SET used=?", ""+(Ledger.LIMIT-512*1024-4096));
       Test.reject(()->l.call("import",p,zip,session));
       Test.check(l.num("SELECT count(*) FROM records")==2 && l.num("SELECT count(*) FROM migration_links")==0);
       Test.check(l.num("SELECT count(*) FROM sync_queue")==1 && l.num("SELECT count(*) FROM balances")==1);
+      Test.reject(()->l.call("preview",p,zip,session));
       db.run("UPDATE capacity SET used=?", ""+original);
       p.put("preview",l.call("preview",p,zip,session).getString("preview"));
       Test.check(l.call("import",p,zip,session).getInt("added")==4041);

@@ -150,9 +150,11 @@ final class ImportSheet {
       for(int i=0;i<choices.length;i++){
         RadioButton option=new RadioButton(a);
         option.setId(android.view.View.generateViewId());
-        option.setText(choices[i]);
+        boolean blocked=(i==0?"match":"keep").equals(s(r,"unavailable"));
+        option.setEnabled(!blocked);
+        option.setText(choices[i]+(blocked?" · "+s(r,"reason"):""));
         option.setTextSize(16);
-        option.setTextColor(a.ink);
+        option.setTextColor(blocked?a.muted:a.ink);
         option.setButtonTintList(android.content.res.ColorStateList.valueOf(a.accent));
         option.setMinHeight(a.dp(48));
         decisions.addView(option,new RadioGroup.LayoutParams(-1,-2));

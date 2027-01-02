@@ -35,7 +35,7 @@ with TemporaryDirectory() as tmp,sync_playwright() as pw:
   assert page.evaluate('!document.querySelector("dialog").open||document.querySelector("dialog").scrollWidth<=document.querySelector("dialog").clientWidth'),name
   small=page.evaluate("""Array.from(document.querySelectorAll('button,select,input')).filter(x=>x.offsetHeight && (x.offsetHeight<48 || x.offsetWidth<48)).map(x=>[x.innerText,x.id,x.offsetWidth,x.offsetHeight])""")
   assert not small,(name,small)
-  page.screenshot(path=out/(name+'.png'))
+  page.screenshot(path=out/(name+'.png'),animations='disabled')
  def ratios(key):
   p=page.evaluate("""Object.fromEntries(['--ink','--bg','--paper','--sub','--a','--soft','--hero','--warn'].map(k=>[k,getComputedStyle(document.body).getPropertyValue(k).trim()]))""")
   pairs=[('ink','bg'),('ink','paper'),('sub','bg'),('sub','paper'),('a','paper'),('a','bg'),('a','soft'),('warn','paper')]

@@ -51,6 +51,14 @@ launch_ms() {
     adb shell am start -W -n "$app/paw.Main" | tr -d '\r' | sed -n 's/^TotalTime: //p'
   done | tail -3
 }
+content_ms() {
+  local i
+  for i in 1 2 3; do
+    adb shell am force-stop "$app"
+    adb shell am instrument -w -r -e stage content "$app.qa/paw.Probe" | tr -d '\r' \
+      | sed -n 's/^INSTRUMENTATION_STATUS: line=content //p'
+  done
+}
 middle() { sort -n "$1" | sed -n "$(( ($(wc -l < "$1") + 1) / 2 ))p"; }
 
 # The pictures sit in the app's private folder on this throwaway emulator.
@@ -66,12 +74,15 @@ if [ -n "${1:-}" ]; then
   adb install -r "$out/new.apk"
   stage upgraded
   # The machine gets faster and slower over a run, so the two builds take turns.
-  : > "$out/before.ms"; : > "$out/after.ms"
+  rm -f "$out"/{before,after}.{ms,content}
   for round in 1 2 3; do
     launch_ms "$out/base.apk" >> "$out/before.ms"
+    content_ms >> "$out/before.content"
     launch_ms "$out/new.apk" >> "$out/after.ms"
+    content_ms >> "$out/after.content"
   done
   echo "Median cold start with the same book: previous $(middle "$out/before.ms") ms, this build $(middle "$out/after.ms") ms, 9 starts each"
+  echo "Median time to the entries: previous $(middle "$out/before.content") ms, this build $(middle "$out/after.content") ms, 9 starts each"
   echo "Package size: previous $(stat -c %s "$out/base.apk"), this build $(stat -c %s "$out/new.apk") bytes"
   pull_shots
   adb uninstall "$app"

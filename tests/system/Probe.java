@@ -344,6 +344,31 @@ public class Probe extends Instrumentation {
 
   static final String SPENT = "40520";
 
+  /** How long a new process needs until the entries are on screen. An empty first frame does not count. */
+  void content() throws Exception {
+    long[] times = new long[2];
+    ((Application) getTargetContext().getApplicationContext()).registerActivityLifecycleCallbacks(
+        new Application.ActivityLifecycleCallbacks() {
+          public void onActivityCreated(Activity a, Bundle b) {
+            View decor = a.getWindow().getDecorView();
+            decor.getViewTreeObserver().addOnDrawListener(() -> {
+              if (times[1] == 0 && ((Main) a).data != null) times[1] = SystemClock.uptimeMillis();
+            });
+          }
+          public void onActivityStarted(Activity a) {}
+          public void onActivityResumed(Activity a) {}
+          public void onActivityPaused(Activity a) {}
+          public void onActivityStopped(Activity a) {}
+          public void onActivitySaveInstanceState(Activity a, Bundle b) {}
+          public void onActivityDestroyed(Activity a) {}
+        });
+    times[0] = SystemClock.uptimeMillis();
+    getTargetContext().startActivity(new Intent(getTargetContext(), Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    for (int i = 0; i < 100 && times[1] == 0; i++) SystemClock.sleep(100);
+    check(times[1] > 0, "the page appears");
+    log("content " + (times[1] - times[0]));
+  }
+
   void launch() throws Exception {
     Intent intent = new Intent(getTargetContext(), Main.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     app = (Main) startActivitySync(intent);
@@ -603,8 +628,10 @@ public class Probe extends Instrumentation {
     try {
       if (!Build.HARDWARE.contains("ranchu") && !Build.HARDWARE.contains("goldfish"))
         throw new AssertionError("Disposable Android emulator required");
-      launch();
+      if (stage.equals("content")) content();
+      else launch();
       switch (stage) {
+        case "content": break;
         case "seed":
           seed();
           getTargetContext().getSharedPreferences("ui", 0).edit().putInt("skin", 1).putBoolean("dark", true).commit();

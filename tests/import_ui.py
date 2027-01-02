@@ -21,7 +21,7 @@ try:
   def shot(k):
    p.evaluate('document.fonts.ready');p.wait_for_timeout(120)
    assert p.evaluate('document.body.scrollWidth<=innerWidth && (!document.querySelector("dialog").open || document.querySelector("dialog").scrollWidth<=document.querySelector("dialog").clientWidth+1)'),k
-   p.screenshot(path=out/(k+'.png'))
+   p.screenshot(path=out/(k+'.png'),animations='disabled')
   def choose(f):
    p.locator('dialog input[type=file]').set_input_files('build/import/'+f)
    click('检查文件')

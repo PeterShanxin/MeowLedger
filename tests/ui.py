@@ -25,7 +25,7 @@ try:
   def snap(name):
    page.wait_for_timeout(200)
    assert page.evaluate('document.body.scrollWidth<=innerWidth')
-   page.screenshot(path='build/ui/'+name+'.png')
+   page.screenshot(path='build/ui/'+name+'.png',animations='disabled')
   click('新建账户');fill('note','日常钱包');fill('amount','1000');click('保存')
   page.get_by_text('本月明细').wait_for()
   click('记一笔');fill('amount','6.80');fill('note','燕麦拿铁');click('保存并再记')

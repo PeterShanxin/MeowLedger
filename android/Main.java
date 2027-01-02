@@ -43,7 +43,7 @@ public class Main extends Activity {
   Dialog dialog, picker;
   Entry form;
   int bg, ink, paper, muted, accent, hero, heroInk, heroMuted, danger, page, offset, skin, serial;
-  boolean dark, auto, saving, loadingPhoto, calendarOpen, syncing;
+  boolean dark, auto, saving, loadingPhoto, calendarOpen, syncing, more;
   int face, line, soft;
   // Screen insets. Backgrounds reach the edge, controls stay inside.
   int insetLeft, insetTop, insetRight, insetBottom, keyboard;
@@ -1021,7 +1021,10 @@ public class Main extends Activity {
     else refresh();
   }
 
-  void refresh() {
+  void refresh() { refresh(false); }
+
+  /** ended: the page after this one is already known to be empty. */
+  private void refresh(boolean ended) {
     if (!accountFilter.isEmpty() && data != null) currency = s(acc(accountFilter), "category");
     if(!YearMonth.from(anchor).equals(month)) anchor=month.equals(YearMonth.now())?LocalDate.now():month.atDay(1);
     if(!selectedDay.startsWith(month.toString())) selectedDay="";
@@ -1051,7 +1054,14 @@ public class Main extends Activity {
           if (held.length() > 0 && !held.has(currency)) {
             currency = s(list("accounts").get(0), "category");
             refresh();
-          } else draw();
+          } else if (offset > 0 && list("rows").isEmpty()) {
+            // Nothing this far back, after Next on a full last page or a deletion. Show the page before.
+            offset = Math.max(0, offset - 50);
+            refresh(true);
+          } else {
+            more = !ended && list("rows").size() == 50;
+            draw();
+          }
         });
   }
 
@@ -1086,7 +1096,7 @@ public class Main extends Activity {
     else if (page == WALLETS) Wallets.draw(this);
     else if (page == CHARTS) Report.draw(this);
     else Home.draw(this);
-    String key = first + "/" + page + "/" + pane + "/" + month;
+    String key = first + "/" + page + "/" + pane + "/" + month + "/" + offset;
     int y = old != null && key.equals(drawn) ? old.getScrollY() : 0;
     drawn = key;
     if (y > 0) {

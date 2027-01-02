@@ -242,6 +242,40 @@ public class AndroidSmoke {
 
   /** A book being written cannot be walked away from, and its result always arrives. */
   @Test
+  public void pagingNeverEndsOnAnEmptyPage() throws Exception {
+    try (var controller = Robolectric.buildActivity(Main.class).setup()) {
+      app = controller.get();
+      begin("钱包");
+      String wallet = Main.s(app.list("accounts").get(0), "id");
+      for (int i = 0; i < 50; i++)
+        app.ledger.call("add", Main.json("kind", "expense", "category", "餐饮", "account", wallet, "amount", "1"));
+      app.refresh();
+      idle();
+      // Exactly one full page. Next finds nothing, so the page stays and stops offering it.
+      tap("下一页");
+      assertEquals(50, app.list("rows").size());
+      assertEquals(0, app.offset);
+      View page = app.getWindow().getDecorView();
+      assertNull(find(page, "下一页"));
+      assertNull(find(page, "上一页"));
+
+      app.ledger.call("add", Main.json("kind", "expense", "category", "餐饮", "account", wallet, "amount", "2"));
+      app.refresh();
+      idle();
+      tap("下一页");
+      assertEquals(1, app.list("rows").size());
+      assertNull(find(app.getWindow().getDecorView(), "下一页"));
+      // Removing the only entry on the last page goes back to the one before.
+      app.ledger.call("add", Main.json("kind", "void", "amount", "0", "link", Main.s(app.list("rows").get(0), "id"),
+          "confirm", true));
+      app.refresh();
+      idle();
+      assertEquals(50, app.list("rows").size());
+      assertEquals(0, app.offset);
+    }
+  }
+
+  @Test
   public void importCannotBeClosedHalfway() throws Exception {
     try (var controller = Robolectric.buildActivity(Main.class).setup()) {
       app = controller.get();

@@ -308,12 +308,11 @@ final class Home {
     }
     LinearLayout more = a.box(a.main, true);
     if (a.offset > 0) a.btn(more, a.u("上一页", "Previous"), false, () -> turn(a, -50));
-    if (rows.size() == 50) a.btn(more, a.u("下一页", "Next"), false, () -> turn(a, 50));
+    if (a.more) a.btn(more, a.u("下一页", "Next"), false, () -> turn(a, 50));
   }
 
   private static void turn(Main a, int by) {
     a.offset += by;
-    a.drawn = "";
     a.refresh();
   }
 
